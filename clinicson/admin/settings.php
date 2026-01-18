@@ -11,6 +11,12 @@ requireLogin();
 $db = Database::getInstance();
 $user = getCurrentUser();
 
+// Hasta sorumlusu ayarlara erişemez
+if ($user['role'] === 'hasta_sorumlusu') {
+    setFlash('danger', 'Ayarlar sayfasına erişim yetkiniz bulunmamaktadır.');
+    redirect('index.php');
+}
+
 $message = null;
 $messageType = 'success';
 
@@ -173,6 +179,34 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
             margin: 10px 0 0;
         }
 
+        .sidebar-header small {
+            opacity: 0.7;
+            font-size: 12px;
+        }
+
+        .currency-rates {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 12px;
+            padding: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+        }
+
+        .currency-rates .rate {
+            font-size: 12px;
+            color: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .currency-rates .rate i {
+            color: var(--secondary-color);
+            font-size: 10px;
+        }
+
         .sidebar-menu {
             list-style: none;
             padding: 0;
@@ -286,6 +320,19 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
         <div class="sidebar-header">
             <i class="fas fa-clinic-medical fa-2x"></i>
             <h2>Klinik Yönetim</h2>
+            <small>Dr. Feridun Elmas</small>
+            
+            <?php $rates = getTCMBRates(); ?>
+            <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
+            <div class="currency-rates">
+                <?php if ($rates['USD'] > 0): ?>
+                <span class="rate"><i class="fas fa-dollar-sign"></i> <?= number_format($rates['USD'], 2, ',', '.') ?></span>
+                <?php endif; ?>
+                <?php if ($rates['EUR'] > 0): ?>
+                <span class="rate"><i class="fas fa-euro-sign"></i> <?= number_format($rates['EUR'], 2, ',', '.') ?></span>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
 
         <ul class="sidebar-menu">
@@ -307,6 +354,14 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
                     <span>Raporlar</span>
                 </a>
             </li>
+            <?php if ($user['role'] === 'admin'): ?>
+            <li>
+                <a href="users.php">
+                    <i class="fas fa-user-cog"></i>
+                    <span>Kullanıcılar</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <li>
                 <a href="settings.php" class="active">
                     <i class="fas fa-cog"></i>

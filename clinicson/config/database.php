@@ -4,9 +4,9 @@
  */
 
 define('DB_HOST', 'localhost');
-define('DB_NAME', 'markacra_clinic_db');
-define('DB_USER', 'markacra_clinicdb_user');
-define('DB_PASS', 'Gti.Abc!1');
+define('DB_NAME', 'clinic_db');
+define('DB_USER', 'root');
+define('DB_PASS', '');
 define('DB_CHARSET', 'utf8mb4');
 
 class Database {

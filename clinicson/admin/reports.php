@@ -14,6 +14,12 @@ requireLogin();
 $db = Database::getInstance();
 $user = getCurrentUser();
 
+// Hasta sorumlusu raporlara erişemez
+if ($user['role'] === 'hasta_sorumlusu') {
+    setFlash('danger', 'Raporlar sayfasına erişim yetkiniz bulunmamaktadır.');
+    redirect('index.php');
+}
+
 // Tarih filtresi
 $startDate = $_GET['start_date'] ?? date('Y-m-01'); // Ayın başı
 $endDate = $_GET['end_date'] ?? date('Y-m-d'); // Bugün
@@ -162,6 +168,34 @@ $howFoundCounts = array_column($howFoundStats, 'count');
             margin: 10px 0 0;
         }
 
+        .sidebar-header small {
+            opacity: 0.7;
+            font-size: 12px;
+        }
+
+        .currency-rates {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 12px;
+            padding: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+        }
+
+        .currency-rates .rate {
+            font-size: 12px;
+            color: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .currency-rates .rate i {
+            color: var(--secondary-color);
+            font-size: 10px;
+        }
+
         .sidebar-menu {
             list-style: none;
             padding: 0;
@@ -283,6 +317,23 @@ $howFoundCounts = array_column($howFoundStats, 'count');
         .stat-card.revenue { border-top: 4px solid #ffc107; }
         .stat-card.revenue i { color: #ffc107; }
 
+        .revenue-details {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            margin: 5px 0;
+        }
+
+        .revenue-item {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--primary-color);
+        }
+
+        .revenue-item:first-child {
+            font-size: 20px;
+        }
+
         .stat-card.male { border-top: 4px solid #007bff; }
         .stat-card.male i { color: #007bff; }
 
@@ -367,6 +418,21 @@ $howFoundCounts = array_column($howFoundStats, 'count');
             }
         }
 
+        /* Clickable rows */
+        .clickable-row {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .clickable-row:hover {
+            background: #e3f2fd !important;
+            transform: scale(1.01);
+        }
+
+        .clickable-row td .badge {
+            cursor: pointer;
+        }
+
         /* Print styles */
         @media print {
             .sidebar {
@@ -389,6 +455,19 @@ $howFoundCounts = array_column($howFoundStats, 'count');
         <div class="sidebar-header">
             <i class="fas fa-clinic-medical fa-2x"></i>
             <h2>Klinik Yönetim</h2>
+            <small>Dr. Feridun Elmas</small>
+            
+            <?php $rates = getTCMBRates(); ?>
+            <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
+            <div class="currency-rates">
+                <?php if ($rates['USD'] > 0): ?>
+                <span class="rate"><i class="fas fa-dollar-sign"></i> <?= number_format($rates['USD'], 2, ',', '.') ?></span>
+                <?php endif; ?>
+                <?php if ($rates['EUR'] > 0): ?>
+                <span class="rate"><i class="fas fa-euro-sign"></i> <?= number_format($rates['EUR'], 2, ',', '.') ?></span>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
 
         <ul class="sidebar-menu">
@@ -408,6 +487,20 @@ $howFoundCounts = array_column($howFoundStats, 'count');
                 <a href="reports.php" class="active">
                     <i class="fas fa-chart-bar"></i>
                     <span>Raporlar</span>
+                </a>
+            </li>
+            <?php if ($user['role'] === 'admin'): ?>
+            <li>
+                <a href="users.php">
+                    <i class="fas fa-user-cog"></i>
+                    <span>Kullanıcılar</span>
+                </a>
+            </li>
+            <?php endif; ?>
+            <li>
+                <a href="settings.php">
+                    <i class="fas fa-cog"></i>
+                    <span>Ayarlar</span>
                 </a>
             </li>
             <li>
@@ -450,9 +543,22 @@ $howFoundCounts = array_column($howFoundStats, 'count');
             </div>
 
             <div class="stat-card revenue">
-                <i class="fas fa-lira-sign"></i>
-                <h3><?= number_format($totalRevenue['total_try'] ?? 0, 0, ',', '.') ?></h3>
-                <p>Toplam Gelir (₺)</p>
+                <i class="fas fa-coins"></i>
+                <div class="revenue-details">
+                    <?php if (($totalRevenue['total_try'] ?? 0) > 0): ?>
+                    <span class="revenue-item">₺<?= number_format($totalRevenue['total_try'], 0, ',', '.') ?></span>
+                    <?php endif; ?>
+                    <?php if (($totalRevenue['total_usd'] ?? 0) > 0): ?>
+                    <span class="revenue-item">$<?= number_format($totalRevenue['total_usd'], 0, ',', '.') ?></span>
+                    <?php endif; ?>
+                    <?php if (($totalRevenue['total_eur'] ?? 0) > 0): ?>
+                    <span class="revenue-item">€<?= number_format($totalRevenue['total_eur'], 0, ',', '.') ?></span>
+                    <?php endif; ?>
+                    <?php if (($totalRevenue['total_try'] ?? 0) == 0 && ($totalRevenue['total_usd'] ?? 0) == 0 && ($totalRevenue['total_eur'] ?? 0) == 0): ?>
+                    <span class="revenue-item">₺0</span>
+                    <?php endif; ?>
+                </div>
+                <p>Toplam Gelir</p>
             </div>
 
             <div class="stat-card male">
@@ -537,9 +643,9 @@ $howFoundCounts = array_column($howFoundStats, 'count');
                         </thead>
                         <tbody>
                             <?php foreach ($treatmentStats as $stat): ?>
-                            <tr>
+                            <tr class="clickable-row" onclick="showPatients('treatment', '<?= htmlspecialchars($stat['treatment_type'], ENT_QUOTES) ?>')" title="Hastaları görmek için tıklayın">
                                 <td><?= htmlspecialchars($stat['treatment_type']) ?></td>
-                                <td><?= $stat['count'] ?></td>
+                                <td><span class="badge bg-info"><?= $stat['count'] ?></span></td>
                                 <td><?= formatMoney($stat['total_revenue']) ?></td>
                                 <td><?= formatMoney($stat['avg_price']) ?></td>
                             </tr>
@@ -572,9 +678,9 @@ $howFoundCounts = array_column($howFoundStats, 'count');
                     foreach ($nationalityStats as $stat):
                         $percentage = $totalNationality > 0 ? round(($stat['count'] / $totalNationality) * 100, 1) : 0;
                     ?>
-                    <tr>
+                    <tr class="clickable-row" onclick="showPatients('nationality', '<?= htmlspecialchars($stat['nationality'], ENT_QUOTES) ?>')" title="Hastaları görmek için tıklayın">
                         <td><?= htmlspecialchars($stat['nationality']) ?></td>
-                        <td><?= $stat['count'] ?></td>
+                        <td><span class="badge bg-primary"><?= $stat['count'] ?></span></td>
                         <td>
                             <div style="display:flex; align-items:center; gap:10px;">
                                 <div style="flex:1; height:8px; background:#e0e0e0; border-radius:4px; overflow:hidden;">
@@ -589,6 +695,50 @@ $howFoundCounts = array_column($howFoundStats, 'count');
             </table>
         </div>
     </main>
+
+    <!-- Hasta Listesi Modal -->
+    <div class="modal fade" id="patientsModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-users"></i> <span id="modalTitle">Hasta Listesi</span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="patientsLoading" class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="mt-2">Yükleniyor...</p>
+                    </div>
+                    <div id="patientsContent" style="display:none;">
+                        <table class="table table-hover" id="patientsTable">
+                            <thead>
+                                <tr>
+                                    <th>Hasta</th>
+                                    <th>Telefon</th>
+                                    <th>Uyruk</th>
+                                    <th>Durum</th>
+                                    <th>Kayıt</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="patientsTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="patientsEmpty" style="display:none;" class="text-center py-4 text-muted">
+                        <i class="fas fa-inbox fa-3x mb-3"></i>
+                        <p>Kayıt bulunamadı</p>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <span id="patientCount" class="me-auto text-muted"></span>
+                    <button type="button" class="btn btn-success" onclick="exportModalToExcel()" id="exportModalBtn" style="display:none;">
+                        <i class="fas fa-file-excel"></i> Excel'e Aktar
+                    </button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Kapat</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <script>
         // Renk paleti
@@ -782,6 +932,213 @@ $howFoundCounts = array_column($howFoundStats, 'count');
             const fileName = 'Klinik_Rapor_<?= $startDate ?>_<?= $endDate ?>.xlsx';
             XLSX.writeFile(wb, fileName);
         }
+
+        // Hasta Listesi Gösterme Fonksiyonu
+        function showPatients(filterType, filterValue) {
+            const modal = new bootstrap.Modal(document.getElementById('patientsModal'));
+            const loading = document.getElementById('patientsLoading');
+            const content = document.getElementById('patientsContent');
+            const empty = document.getElementById('patientsEmpty');
+            const tbody = document.getElementById('patientsTableBody');
+            const countEl = document.getElementById('patientCount');
+            const titleEl = document.getElementById('modalTitle');
+
+            // Başlık ayarla
+            const titles = {
+                'nationality': 'Uyruk: ' + filterValue,
+                'treatment': 'Tedavi: ' + filterValue,
+                'gender': 'Cinsiyet: ' + filterValue,
+                'how_found': 'Kaynak: ' + filterValue,
+                'date': 'Tarih: ' + filterValue,
+                'status': 'Durum: ' + filterValue
+            };
+            titleEl.textContent = titles[filterType] || 'Hasta Listesi';
+
+            // Göster/gizle
+            loading.style.display = 'block';
+            content.style.display = 'none';
+            empty.style.display = 'none';
+            tbody.innerHTML = '';
+            document.getElementById('exportModalBtn').style.display = 'none';
+            currentModalPatients = [];
+
+            modal.show();
+
+            // AJAX isteği
+            fetch(`get_patients.php?filter_type=${encodeURIComponent(filterType)}&filter_value=${encodeURIComponent(filterValue)}&start_date=<?= $startDate ?>&end_date=<?= $endDate ?>`)
+                .then(response => response.json())
+                .then(data => {
+                    loading.style.display = 'none';
+
+                    if (data.success && data.patients.length > 0) {
+                        content.style.display = 'block';
+                        countEl.textContent = data.patients.length + ' hasta bulundu';
+
+                        // Global değişkenlere kaydet (Excel export için)
+                        currentModalPatients = data.patients;
+                        currentModalTitle = titles[filterType] || 'Hasta Listesi';
+                        document.getElementById('exportModalBtn').style.display = 'inline-block';
+
+                        data.patients.forEach(p => {
+                            const statusBadges = {
+                                'waiting': '<span class="badge bg-warning text-dark">Bekliyor</span>',
+                                'in_treatment': '<span class="badge bg-primary">Tedavide</span>',
+                                'completed': '<span class="badge bg-success">Tamamlandı</span>',
+                                'cancelled': '<span class="badge bg-danger">İptal</span>'
+                            };
+
+                            tbody.innerHTML += `
+                                <tr>
+                                    <td>
+                                        <strong>${escapeHtml(p.first_name)} ${escapeHtml(p.last_name)}</strong>
+                                        ${p.email ? '<br><small class="text-muted">' + escapeHtml(p.email) + '</small>' : ''}
+                                    </td>
+                                    <td>${escapeHtml(p.phone)}</td>
+                                    <td>${escapeHtml(p.nationality || '-')}</td>
+                                    <td>${statusBadges[p.status] || p.status}</td>
+                                    <td>${formatDate(p.created_at)}</td>
+                                    <td>
+                                        <a href="patient.php?id=${p.id}" class="btn btn-sm btn-outline-primary">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                            `;
+                        });
+                    } else {
+                        empty.style.display = 'block';
+                        countEl.textContent = '';
+                    }
+                })
+                .catch(error => {
+                    loading.style.display = 'none';
+                    empty.style.display = 'block';
+                    empty.innerHTML = '<i class="fas fa-exclamation-triangle fa-3x mb-3 text-danger"></i><p>Bir hata oluştu</p>';
+                    console.error('Error:', error);
+                });
+        }
+
+        // Yardımcı fonksiyonlar
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return '-';
+            const date = new Date(dateStr);
+            return date.toLocaleDateString('tr-TR') + ' ' + date.toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'});
+        }
+
+        // Global değişken - modal için hasta verileri
+        let currentModalPatients = [];
+        let currentModalTitle = '';
+
+        // Modal Excel Export Fonksiyonu
+        function exportModalToExcel() {
+            if (currentModalPatients.length === 0) {
+                alert('Aktarılacak veri yok!');
+                return;
+            }
+
+            const wb = XLSX.utils.book_new();
+
+            // Durum etiketleri
+            const statusLabels = {
+                'waiting': 'Bekliyor',
+                'in_treatment': 'Tedavide',
+                'completed': 'Tamamlandı',
+                'cancelled': 'İptal'
+            };
+
+            // Veri hazırla
+            const data = [
+                ['Ad', 'Soyad', 'Telefon', 'E-posta', 'Uyruk', 'Durum', 'Kayıt Tarihi']
+            ];
+
+            currentModalPatients.forEach(p => {
+                data.push([
+                    p.first_name || '',
+                    p.last_name || '',
+                    p.phone || '',
+                    p.email || '',
+                    p.nationality || '',
+                    statusLabels[p.status] || p.status,
+                    p.created_at ? formatDate(p.created_at) : ''
+                ]);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(data);
+
+            // Sütun genişlikleri
+            ws['!cols'] = [
+                { wch: 15 }, // Ad
+                { wch: 15 }, // Soyad
+                { wch: 15 }, // Telefon
+                { wch: 25 }, // E-posta
+                { wch: 15 }, // Uyruk
+                { wch: 12 }, // Durum
+                { wch: 18 }  // Kayıt Tarihi
+            ];
+
+            XLSX.utils.book_append_sheet(wb, ws, 'Hastalar');
+
+            // Dosya adı oluştur
+            const safeTitle = currentModalTitle.replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ\s]/g, '').replace(/\s+/g, '_');
+            const fileName = `Hastalar_${safeTitle}_${new Date().toISOString().slice(0,10)}.xlsx`;
+
+            XLSX.writeFile(wb, fileName);
+        }
+
+        // Grafiklere tıklama olayı ekle
+        document.getElementById('genderChart').onclick = function(evt) {
+            const chart = Chart.getChart('genderChart');
+            const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, true);
+            if (points.length) {
+                const genders = ['male', 'female', 'other'];
+                const genderLabels = ['Erkek', 'Kadın', 'Diğer'];
+                showPatients('gender', genders[points[0].index]);
+            }
+        };
+
+        document.getElementById('nationalityChart').onclick = function(evt) {
+            const chart = Chart.getChart('nationalityChart');
+            const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, true);
+            if (points.length) {
+                const labels = <?= json_encode($nationalityLabels) ?>;
+                showPatients('nationality', labels[points[0].index]);
+            }
+        };
+
+        document.getElementById('howFoundChart').onclick = function(evt) {
+            const chart = Chart.getChart('howFoundChart');
+            const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, true);
+            if (points.length) {
+                const values = <?= json_encode(array_column($howFoundStats, 'how_found')) ?>;
+                showPatients('how_found', values[points[0].index]);
+            }
+        };
+
+        document.getElementById('treatmentChart').onclick = function(evt) {
+            const chart = Chart.getChart('treatmentChart');
+            const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, true);
+            if (points.length) {
+                const labels = <?= json_encode($treatmentLabels) ?>;
+                showPatients('treatment', labels[points[0].index]);
+            }
+        };
+
+        document.getElementById('dailyChart').onclick = function(evt) {
+            const chart = Chart.getChart('dailyChart');
+            const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, true);
+            if (points.length) {
+                const dates = <?= json_encode($dailyDates) ?>;
+                showPatients('date', dates[points[0].index]);
+            }
+        };
     </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

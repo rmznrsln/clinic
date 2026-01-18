@@ -124,6 +124,77 @@ function hasRole($role) {
     return $user && $user['role'] === $role;
 }
 
+function requireRole($role) {
+    if (!isLoggedIn()) {
+        redirect('login.php');
+    }
+    $user = getCurrentUser();
+    if (!$user || $user['role'] !== $role) {
+        // Yetkisiz erişim - ana sayfaya yönlendir
+        setFlash('danger', 'Bu sayfaya erişim yetkiniz bulunmamaktadır.');
+        redirect('index.php');
+    }
+}
+
+// Hasta sorumlusu rolü kontrolü
+function isPatientResponsible() {
+    return hasRole('hasta_sorumlusu');
+}
+
+// Kullanıcının hastaya erişim yetkisi var mı?
+function canAccessPatient($patientId, $db = null) {
+    $user = getCurrentUser();
+    if (!$user) return false;
+    
+    // Admin ve doktor her hastaya erişebilir
+    if (in_array($user['role'], ['admin', 'doctor'])) {
+        return true;
+    }
+    
+    // Hemşire her hastaya erişebilir ama sınırlı yetki
+    if ($user['role'] === 'nurse') {
+        return true;
+    }
+    
+    // Hasta sorumlusu sadece atandığı hastalara erişebilir
+    if ($user['role'] === 'hasta_sorumlusu') {
+        if (!$db) {
+            require_once __DIR__ . '/../config/database.php';
+            $db = Database::getInstance();
+        }
+        $patient = $db->fetch("SELECT responsible_user_id FROM patients WHERE id = ?", [$patientId]);
+        return $patient && $patient['responsible_user_id'] == $user['id'];
+    }
+    
+    return false;
+}
+
+// Hasta sorumlusu için hasta listesi filtresi
+function getPatientFilterForUser($user) {
+    if (!$user) return "1=0"; // Erişim yok
+    
+    if (in_array($user['role'], ['admin', 'doctor', 'nurse'])) {
+        return "1=1"; // Tüm hastalar
+    }
+    
+    if ($user['role'] === 'hasta_sorumlusu') {
+        return "responsible_user_id = " . (int)$user['id'];
+    }
+    
+    return "1=0";
+}
+
+// Rol adını Türkçe olarak döndür
+function getRoleText($role) {
+    $roles = [
+        'admin' => 'Admin',
+        'doctor' => 'Doktor',
+        'nurse' => 'Hemşire',
+        'hasta_sorumlusu' => 'Hasta Sorumlusu'
+    ];
+    return $roles[$role] ?? $role;
+}
+
 // Yönlendirme
 function redirect($url) {
     header("Location: $url");
@@ -294,4 +365,47 @@ function getStatusBadge($status) {
         'in_progress' => '<span class="badge bg-info">Devam Ediyor</span>'
     ];
     return $badges[$status] ?? '<span class="badge bg-secondary">' . $status . '</span>';
+}
+
+// TCMB Döviz Kurları
+function getTCMBRates() {
+    $cacheFile = sys_get_temp_dir() . '/tcmb_rates.json';
+    $cacheTime = 3600; // 1 saat
+    
+    // Cache kontrolü
+    if (file_exists($cacheFile) && (time() - filemtime($cacheFile)) < $cacheTime) {
+        $cached = json_decode(file_get_contents($cacheFile), true);
+        if ($cached) return $cached;
+    }
+    
+    $rates = ['USD' => 0, 'EUR' => 0, 'date' => ''];
+    
+    try {
+        $url = 'https://www.tcmb.gov.tr/kurlar/today.xml';
+        $context = stream_context_create([
+            'http' => ['timeout' => 5]
+        ]);
+        
+        $xml = @file_get_contents($url, false, $context);
+        
+        if ($xml) {
+            $data = @simplexml_load_string($xml);
+            if ($data) {
+                foreach ($data->Currency as $currency) {
+                    $code = (string)$currency['CurrencyCode'];
+                    if ($code === 'USD' || $code === 'EUR') {
+                        $rates[$code] = (float)$currency->ForexSelling;
+                    }
+                }
+                $rates['date'] = (string)$data['Date'];
+                
+                // Cache'e kaydet
+                file_put_contents($cacheFile, json_encode($rates));
+            }
+        }
+    } catch (Exception $e) {
+        // Hata durumunda eski cache'i kullan veya boş dön
+    }
+    
+    return $rates;
 }

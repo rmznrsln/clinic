@@ -12,17 +12,20 @@ requireLogin();
 $db = Database::getInstance();
 $user = getCurrentUser();
 
+// Rol bazlı filtre
+$patientFilter = getPatientFilterForUser($user);
+
 // İstatistikleri getir
 $stats = [
-    'waiting' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE status = 'waiting'")['count'] ?? 0,
-    'in_treatment' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE status = 'in_treatment'")['count'] ?? 0,
-    'completed_today' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE status = 'completed' AND DATE(updated_at) = CURDATE()")['count'] ?? 0,
-    'total_today' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE DATE(created_at) = CURDATE()")['count'] ?? 0,
+    'waiting' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE status = 'waiting' AND $patientFilter")['count'] ?? 0,
+    'in_treatment' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE status = 'in_treatment' AND $patientFilter")['count'] ?? 0,
+    'completed_today' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE status = 'completed' AND DATE(updated_at) = CURDATE() AND $patientFilter")['count'] ?? 0,
+    'total_today' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE DATE(created_at) = CURDATE() AND $patientFilter")['count'] ?? 0,
 ];
 
 // Bekleyen ve tedavideki hastaları getir
 $patients = $db->fetchAll(
-    "SELECT * FROM patients WHERE status IN ('waiting', 'in_treatment') ORDER BY
+    "SELECT * FROM patients WHERE status IN ('waiting', 'in_treatment') AND $patientFilter ORDER BY
         CASE status
             WHEN 'in_treatment' THEN 1
             WHEN 'waiting' THEN 2
@@ -103,6 +106,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         .sidebar-header small {
             opacity: 0.7;
             font-size: 12px;
+        }
+
+        .currency-rates {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 12px;
+            padding: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+        }
+
+        .currency-rates .rate {
+            font-size: 12px;
+            color: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .currency-rates .rate i {
+            color: var(--secondary-color);
+            font-size: 10px;
         }
 
         .sidebar-menu {
@@ -448,6 +474,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             <i class="fas fa-clinic-medical fa-2x"></i>
             <h2>Klinik Yönetim</h2>
             <small>Dr. Feridun Elmas</small>
+            
+            <?php $rates = getTCMBRates(); ?>
+            <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
+            <div class="currency-rates">
+                <?php if ($rates['USD'] > 0): ?>
+                <span class="rate"><i class="fas fa-dollar-sign"></i> <?= number_format($rates['USD'], 2, ',', '.') ?></span>
+                <?php endif; ?>
+                <?php if ($rates['EUR'] > 0): ?>
+                <span class="rate"><i class="fas fa-euro-sign"></i> <?= number_format($rates['EUR'], 2, ',', '.') ?></span>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
 
         <ul class="sidebar-menu">
@@ -463,18 +501,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
             <li>
                 <a href="reports.php">
                     <i class="fas fa-chart-bar"></i>
                     <span>Raporlar</span>
                 </a>
             </li>
+            <?php endif; ?>
+            <?php if ($user['role'] === 'admin'): ?>
+            <li>
+                <a href="users.php">
+                    <i class="fas fa-user-cog"></i>
+                    <span>Kullanıcılar</span>
+                </a>
+            </li>
+            <?php endif; ?>
+            <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
             <li>
                 <a href="settings.php">
                     <i class="fas fa-cog"></i>
                     <span>Ayarlar</span>
                 </a>
             </li>
+            <?php endif; ?>
             <li>
                 <a href="logout.php">
                     <i class="fas fa-sign-out-alt"></i>

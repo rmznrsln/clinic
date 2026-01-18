@@ -18,8 +18,11 @@ $page = max(1, (int)($_GET['page'] ?? 1));
 $perPage = 20;
 $offset = ($page - 1) * $perPage;
 
+// Rol bazlı filtre
+$patientFilter = getPatientFilterForUser($user);
+
 // Sorgu oluştur
-$where = "1=1";
+$where = $patientFilter;
 $params = [];
 
 if ($status) {
@@ -86,6 +89,34 @@ $patients = $db->fetchAll(
         .sidebar-header h2 {
             font-size: 18px;
             margin: 10px 0 0;
+        }
+
+        .sidebar-header small {
+            opacity: 0.7;
+            font-size: 12px;
+        }
+
+        .currency-rates {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 12px;
+            padding: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+        }
+
+        .currency-rates .rate {
+            font-size: 12px;
+            color: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .currency-rates .rate i {
+            color: var(--secondary-color);
+            font-size: 10px;
         }
 
         .sidebar-menu {
@@ -287,6 +318,19 @@ $patients = $db->fetchAll(
         <div class="sidebar-header">
             <i class="fas fa-clinic-medical fa-2x"></i>
             <h2>Klinik Yönetim</h2>
+            <small>Dr. Feridun Elmas</small>
+            
+            <?php $rates = getTCMBRates(); ?>
+            <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
+            <div class="currency-rates">
+                <?php if ($rates['USD'] > 0): ?>
+                <span class="rate"><i class="fas fa-dollar-sign"></i> <?= number_format($rates['USD'], 2, ',', '.') ?></span>
+                <?php endif; ?>
+                <?php if ($rates['EUR'] > 0): ?>
+                <span class="rate"><i class="fas fa-euro-sign"></i> <?= number_format($rates['EUR'], 2, ',', '.') ?></span>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
 
         <ul class="sidebar-menu">
@@ -302,12 +346,30 @@ $patients = $db->fetchAll(
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
             <li>
                 <a href="reports.php">
                     <i class="fas fa-chart-bar"></i>
                     <span>Raporlar</span>
                 </a>
             </li>
+            <?php endif; ?>
+            <?php if ($user['role'] === 'admin'): ?>
+            <li>
+                <a href="users.php">
+                    <i class="fas fa-user-cog"></i>
+                    <span>Kullanıcılar</span>
+                </a>
+            </li>
+            <?php endif; ?>
+            <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
+            <li>
+                <a href="settings.php">
+                    <i class="fas fa-cog"></i>
+                    <span>Ayarlar</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <li>
                 <a href="logout.php">
                     <i class="fas fa-sign-out-alt"></i>
