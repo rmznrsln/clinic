@@ -21,7 +21,7 @@ if ($user['role'] !== 'doctor') {
 
 $date = $_GET['date'] ?? date('Y-m-d');
 
-// Belirtilen tarihteki tedavileri getir
+// Belirtilen tarihteki TAMAMLANMIŞ tedavileri getir
 $balanceData = $db->fetchAll("
     SELECT 
         p.first_name,
@@ -31,11 +31,11 @@ $balanceData = $db->fetchAll("
         t.price,
         t.currency,
         t.payment_method,
-        t.created_at
+        t.completed_at
     FROM treatments t
     JOIN patients p ON t.patient_id = p.id
-    WHERE DATE(t.created_at) = ?
-    ORDER BY t.created_at DESC
+    WHERE DATE(t.completed_at) = ? AND t.status = 'completed'
+    ORDER BY t.completed_at DESC
 ", [$date]);
 
 // Ödeme yöntemi çevirisi
