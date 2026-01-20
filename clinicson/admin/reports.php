@@ -49,20 +49,37 @@ $nationalityStats = $db->fetchAll("
     LIMIT 10
 ", [$startDate, $endDate]);
 
-// Tedavi türü bazlı istatistikler
+// Döviz kurlarını al
+$rates = getTCMBRates();
+$usdRate = $rates['USD'] > 0 ? $rates['USD'] : 1;
+$eurRate = $rates['EUR'] > 0 ? $rates['EUR'] : 1;
+
+// Tedavi türü bazlı istatistikler (tüm para birimleri TL'ye çevrilerek)
 $treatmentStats = $db->fetchAll("
     SELECT
         COALESCE(NULLIF(t.treatment_type, ''), 'Belirtilmemiş') as treatment_type,
         COUNT(*) as count,
-        SUM(t.price) as total_revenue,
-        AVG(t.price) as avg_price
+        SUM(
+            CASE 
+                WHEN t.currency = 'USD' THEN t.price * ?
+                WHEN t.currency = 'EUR' THEN t.price * ?
+                ELSE t.price 
+            END
+        ) as total_revenue,
+        AVG(
+            CASE 
+                WHEN t.currency = 'USD' THEN t.price * ?
+                WHEN t.currency = 'EUR' THEN t.price * ?
+                ELSE t.price 
+            END
+        ) as avg_price
     FROM treatments t
     JOIN patients p ON t.patient_id = p.id
     WHERE t.status = 'completed'
     AND DATE(t.completed_at) BETWEEN ? AND ?
     GROUP BY t.treatment_type
     ORDER BY count DESC
-", [$startDate, $endDate]);
+", [$usdRate, $eurRate, $usdRate, $eurRate, $startDate, $endDate]);
 
 // Günlük kayıt istatistikleri (son 30 gün)
 $dailyStats = $db->fetchAll("
@@ -483,6 +500,14 @@ $howFoundCounts = array_column($howFoundStats, 'count');
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] === 'doctor'): ?>
+            <li>
+                <a href="balance.php">
+                    <i class="fas fa-balance-scale"></i>
+                    <span>Bilanço</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <li>
                 <a href="reports.php" class="active">
                     <i class="fas fa-chart-bar"></i>

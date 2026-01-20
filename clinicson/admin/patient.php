@@ -34,8 +34,8 @@ $treatments = $db->fetchAll(
     [$patientId]
 );
 
-// Eski tek tedavi değişkeni - geriye uyumluluk için
-$treatment = !empty($treatments) ? $treatments[count($treatments) - 1] : null;
+// Eski tek tedavi değişkeni - geriye uyumluluk için (ilk tedavide notlar var)
+$treatment = !empty($treatments) ? $treatments[0] : null;
 
 // Tedavi türlerini getir
 $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types WHERE is_active = 1 ORDER BY name_tr");
@@ -49,32 +49,46 @@ if (!empty($patient['responsible_user_id'])) {
     $responsibleUser = $db->fetch("SELECT id, full_name, role FROM users WHERE id = ?", [$patient['responsible_user_id']]);
 }
 
-// Her tedavi türü için son 3 tedavinin ortalama fiyatını getir
+// Döviz kurlarını al
+$rates = getTCMBRates();
+
+// Her tedavi türü için son 3 tedavinin ortalama fiyatını getir (TL'ye çevirerek)
 $treatmentAverages = [];
 foreach ($treatmentTypes as $type) {
-    $avgData = $db->fetch("
-        SELECT 
-            AVG(price) as avg_price,
-            COUNT(*) as count,
-            currency
-        FROM (
-            SELECT price, currency 
-            FROM treatments 
-            WHERE treatment_type = ? AND price IS NOT NULL AND price > 0
-            ORDER BY created_at DESC 
-            LIMIT 3
-        ) as last_three
-        GROUP BY currency
-        ORDER BY count DESC
-        LIMIT 1
+    // Son 3 tedaviyi al
+    $lastThree = $db->fetchAll("
+        SELECT price, currency 
+        FROM treatments 
+        WHERE treatment_type = ? AND price IS NOT NULL AND price > 0
+        ORDER BY created_at DESC 
+        LIMIT 3
     ", [$type['name_tr']]);
     
-    if ($avgData && $avgData['avg_price'] > 0) {
-        $treatmentAverages[$type['name_tr']] = [
-            'avg' => round($avgData['avg_price'], 2),
-            'currency' => $avgData['currency'] ?? 'TRY',
-            'count' => $avgData['count']
-        ];
+    if (!empty($lastThree)) {
+        $totalTRY = 0;
+        foreach ($lastThree as $avgTreatment) {
+            $price = (float)$avgTreatment['price'];
+            $currency = $avgTreatment['currency'] ?? 'TRY';
+            
+            // Para birimini TL'ye çevir
+            if ($currency === 'USD' && $rates['USD'] > 0) {
+                $price = $price * $rates['USD'];
+            } elseif ($currency === 'EUR' && $rates['EUR'] > 0) {
+                $price = $price * $rates['EUR'];
+            }
+            
+            $totalTRY += $price;
+        }
+        
+        $avgPriceTRY = $totalTRY / count($lastThree);
+        
+        if ($avgPriceTRY > 0) {
+            $treatmentAverages[$type['name_tr']] = [
+                'avg' => round($avgPriceTRY, 2),
+                'currency' => 'TRY', // Artık her zaman TL olarak gösterilecek
+                'count' => count($lastThree)
+            ];
+        }
     }
 }
 
@@ -87,33 +101,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     switch ($action) {
         case 'save_treatment':
+            // Mevcut tedavilerin started_at değerini al (korumak için)
+            $existingTreatment = $db->fetch("SELECT started_at FROM treatments WHERE patient_id = ? ORDER BY id LIMIT 1", [$patientId]);
+            $existingStartedAt = $existingTreatment['started_at'] ?? date('Y-m-d H:i:s');
+            
             // Önce mevcut tedavileri sil
             $db->query("DELETE FROM treatments WHERE patient_id = ?", [$patientId]);
 
             // Çoklu tedavileri kaydet
             $treatmentTypesArr = $_POST['treatment_types'] ?? [];
+            $manualTreatmentTypesArr = $_POST['manual_treatment_types'] ?? [];
             $pricesArr = $_POST['prices'] ?? [];
             $currenciesArr = $_POST['currencies'] ?? [];
+            $paymentMethod = !empty($_POST['payment_method']) ? $_POST['payment_method'] : null;
 
             $doctorNotes = sanitize($_POST['doctor_notes'] ?? '');
             $nurseNotes = sanitize($_POST['nurse_notes'] ?? '');
             $diagnosis = sanitize($_POST['diagnosis'] ?? '');
 
-            for ($i = 0; $i < count($treatmentTypesArr); $i++) {
-                if (!empty($treatmentTypesArr[$i])) {
+            $savedCount = 0;
+            $numTreatments = count($treatmentTypesArr);
+            
+            // Tedavi türlerini işle
+            for ($i = 0; $i < $numTreatments; $i++) {
+                // Eğer "manual" seçildiyse, manuel girilen değeri kullan
+                $treatmentType = $treatmentTypesArr[$i];
+                if ($treatmentType === 'manual' && !empty($manualTreatmentTypesArr[$i])) {
+                    $treatmentType = $manualTreatmentTypesArr[$i];
+                }
+                
+                if (!empty($treatmentType) && $treatmentType !== 'manual') {
                     $treatmentData = [
                         'patient_id' => $patientId,
-                        'doctor_notes' => $i === 0 ? $doctorNotes : '', // Sadece ilk tedaviye not ekle
-                        'nurse_notes' => $i === 0 ? $nurseNotes : '',
-                        'diagnosis' => $i === 0 ? $diagnosis : '',
-                        'treatment_type' => sanitize($treatmentTypesArr[$i]),
+                        'doctor_notes' => $savedCount === 0 ? $doctorNotes : '', // Sadece ilk tedaviye not ekle
+                        'nurse_notes' => $savedCount === 0 ? $nurseNotes : '',
+                        'diagnosis' => $savedCount === 0 ? $diagnosis : '',
+                        'treatment_type' => sanitize($treatmentType),
                         'price' => (float)($pricesArr[$i] ?? 0),
                         'currency' => $currenciesArr[$i] ?? 'TRY',
+                        'payment_method' => $paymentMethod,
                         'status' => 'in_progress',
-                        'started_at' => date('Y-m-d H:i:s')
+                        'started_at' => $existingStartedAt
                     ];
                     $db->insert('treatments', $treatmentData);
+                    $savedCount++;
                 }
+            }
+            
+            // Eğer hiç tedavi kaydedilmediyse, notlar için boş bir kayıt oluştur
+            // Bu sayede doktor/hemşire notları ve teşhis korunur
+            if ($savedCount === 0) {
+                $treatmentData = [
+                    'patient_id' => $patientId,
+                    'doctor_notes' => $doctorNotes,
+                    'nurse_notes' => $nurseNotes,
+                    'diagnosis' => $diagnosis,
+                    'treatment_type' => '',
+                    'price' => 0,
+                    'currency' => 'TRY',
+                    'payment_method' => $paymentMethod,
+                    'status' => 'in_progress',
+                    'started_at' => $existingStartedAt
+                ];
+                $db->insert('treatments', $treatmentData);
             }
 
             // Hasta durumunu güncelle
@@ -163,7 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         "SELECT * FROM treatments WHERE patient_id = ? ORDER BY created_at ASC",
         [$patientId]
     );
-    $treatment = !empty($treatments) ? $treatments[count($treatments) - 1] : null;
+    $treatment = !empty($treatments) ? $treatments[0] : null;
 }
 
 if (isset($_GET['saved'])) {
@@ -532,6 +582,16 @@ if (isset($_GET['responsible_updated'])) {
         .health-warning label {
             color: #856404;
         }
+        
+        /* Manual Treatment Input */
+        .manual-input-wrapper {
+            display: flex;
+            align-items: center;
+        }
+        
+        .manual-input-wrapper .manual-treatment-input {
+            flex: 1;
+        }
     </style>
 </head>
 <body>
@@ -568,6 +628,14 @@ if (isset($_GET['responsible_updated'])) {
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] === 'doctor'): ?>
+            <li>
+                <a href="balance.php">
+                    <i class="fas fa-balance-scale"></i>
+                    <span>Bilanço</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
             <li>
                 <a href="reports.php">
@@ -604,10 +672,13 @@ if (isset($_GET['responsible_updated'])) {
     <!-- Main Content -->
     <main class="main-content">
         <div class="page-header">
-            <div>
+            <div style="display: flex; gap: 10px; align-items: center;">
                 <a href="index.php" class="back-btn">
                     <i class="fas fa-arrow-left"></i> Geri
                 </a>
+                <button type="button" class="back-btn" onclick="printPatientForm()" title="Hasta Formunu Yazdır">
+                    <i class="fas fa-print"></i> Formu Yazdır
+                </button>
             </div>
             <span class="status-badge status-<?= $patient['status'] ?>">
                 <?php
@@ -766,17 +837,31 @@ if (isset($_GET['responsible_updated'])) {
                                                 <input type="hidden" name="treatment_types[]" value="<?= htmlspecialchars($t['treatment_type'] ?? '') ?>">
                                                 <input type="text" class="form-control" value="<?= htmlspecialchars($t['treatment_type'] ?? '') ?>" disabled style="background-color: #f8f9fa;">
                                                 <?php else: ?>
-                                                <select name="treatment_types[]" class="form-select treatment-type-select" onchange="updatePrice(this)">
-                                                    <option value="">- Seçiniz -</option>
-                                                    <?php foreach ($treatmentTypes as $type): ?>
-                                                    <option value="<?= htmlspecialchars($type['name_tr']) ?>"
-                                                            data-price="<?= $type['base_price'] ?>"
-                                                            <?= ($t['treatment_type'] ?? '') === $type['name_tr'] ? 'selected' : '' ?>>
-                                                        <?= htmlspecialchars($type['name_tr']) ?>
-                                                    </option>
-                                                    <?php endforeach; ?>
-                                                    <option value="other" <?= ($t['treatment_type'] ?? '') === 'other' ? 'selected' : '' ?>>Diğer</option>
-                                                </select>
+                                                <?php 
+                                                // Eğer mevcut değer listede yoksa manuel girilmiş demektir
+                                                $isManualEntry = !empty($t['treatment_type']) && !in_array($t['treatment_type'], array_column($treatmentTypes, 'name_tr'));
+                                                ?>
+                                                <div class="treatment-type-wrapper">
+                                                    <select name="treatment_types[]" class="form-select treatment-type-select" onchange="updatePrice(this)" style="display: <?= $isManualEntry ? 'none' : 'block' ?>;">
+                                                        <option value="">- Seçiniz -</option>
+                                                        <?php foreach ($treatmentTypes as $type): ?>
+                                                        <option value="<?= htmlspecialchars($type['name_tr']) ?>"
+                                                                data-price="<?= $type['base_price'] ?>"
+                                                                <?= ($t['treatment_type'] ?? '') === $type['name_tr'] ? 'selected' : '' ?>>
+                                                            <?= htmlspecialchars($type['name_tr']) ?>
+                                                        </option>
+                                                        <?php endforeach; ?>
+                                                        <option value="manual" <?= $isManualEntry ? 'selected' : '' ?>>✏️ Elle Tedavi Gir</option>
+                                                    </select>
+                                                    <div class="manual-input-wrapper" style="display: <?= $isManualEntry ? 'flex' : 'none' ?>;">
+                                                        <input type="text" name="manual_treatment_types[]" class="form-control manual-treatment-input" 
+                                                               placeholder="Tedavi ismini yazınız..." 
+                                                               value="<?= $isManualEntry ? htmlspecialchars($t['treatment_type']) : '' ?>">
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm ms-2" onclick="switchToDropdown(this)" title="Listeye Dön">
+                                                            <i class="fas fa-list"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
                                                 <?php endif; ?>
                                             </div>
                                             <div class="col-md-4">
@@ -814,16 +899,25 @@ if (isset($_GET['responsible_updated'])) {
                                     <div class="treatment-row mb-2" data-index="0">
                                         <div class="row g-2 align-items-center">
                                             <div class="col-md-5">
-                                                <select name="treatment_types[]" class="form-select treatment-type-select" onchange="updatePrice(this)">
-                                                    <option value="">- Seçiniz -</option>
-                                                    <?php foreach ($treatmentTypes as $type): ?>
-                                                    <option value="<?= htmlspecialchars($type['name_tr']) ?>"
-                                                            data-price="<?= $type['base_price'] ?>">
-                                                        <?= htmlspecialchars($type['name_tr']) ?>
-                                                    </option>
-                                                    <?php endforeach; ?>
-                                                    <option value="other">Diğer</option>
-                                                </select>
+                                                <div class="treatment-type-wrapper">
+                                                    <select name="treatment_types[]" class="form-select treatment-type-select" onchange="updatePrice(this)">
+                                                        <option value="">- Seçiniz -</option>
+                                                        <?php foreach ($treatmentTypes as $type): ?>
+                                                        <option value="<?= htmlspecialchars($type['name_tr']) ?>"
+                                                                data-price="<?= $type['base_price'] ?>">
+                                                            <?= htmlspecialchars($type['name_tr']) ?>
+                                                        </option>
+                                                        <?php endforeach; ?>
+                                                        <option value="manual">✏️ Elle Tedavi Gir</option>
+                                                    </select>
+                                                    <div class="manual-input-wrapper" style="display: none;">
+                                                        <input type="text" name="manual_treatment_types[]" class="form-control manual-treatment-input" 
+                                                               placeholder="Tedavi ismini yazınız...">
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm ms-2" onclick="switchToDropdown(this)" title="Listeye Dön">
+                                                            <i class="fas fa-list"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             </div>
                                             <div class="col-md-4">
                                                 <div class="input-group">
@@ -849,6 +943,33 @@ if (isset($_GET['responsible_updated'])) {
                                     <span id="totalAmount" class="fs-4 fw-bold text-primary">0,00 ₺</span>
                                 </div>
                             </div>
+
+                            <!-- Ödeme Yöntemi - Sadece Hemşire için -->
+                            <?php if ($user['role'] === 'nurse'): ?>
+                            <?php 
+                            // Mevcut ödeme yöntemini ilk tedaviden al
+                            $currentPaymentMethod = '';
+                            if (!empty($treatments)) {
+                                foreach ($treatments as $t) {
+                                    if (!empty($t['payment_method'])) {
+                                        $currentPaymentMethod = $t['payment_method'];
+                                        break;
+                                    }
+                                }
+                            }
+                            ?>
+                            <div class="mt-3 p-3 bg-light rounded">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <strong><i class="fas fa-credit-card"></i> Ödeme Yöntemi:</strong>
+                                    <select name="payment_method" class="form-select" style="max-width: 200px;">
+                                        <option value="">- Seçiniz -</option>
+                                        <option value="nakit" <?= $currentPaymentMethod === 'nakit' ? 'selected' : '' ?>>💵 Nakit</option>
+                                        <option value="kredi_karti" <?= $currentPaymentMethod === 'kredi_karti' ? 'selected' : '' ?>>💳 Kredi Kartı</option>
+                                        <option value="transfer" <?= $currentPaymentMethod === 'transfer' ? 'selected' : '' ?>>🏦 Transfer</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <?php endif; ?>
                         </div>
 
                         <div class="mb-3">
@@ -919,7 +1040,7 @@ if (isset($_GET['responsible_updated'])) {
                     </form>
                 </div>
 
-                <?php if ($treatment && $treatment['started_at']): ?>
+                <?php if ($treatment && ($treatment['started_at'] ?? null)): ?>
                 <div class="info-card">
                     <h4 class="card-title"><i class="fas fa-history"></i> Tedavi Geçmişi</h4>
                     <div class="info-grid">
@@ -927,7 +1048,7 @@ if (isset($_GET['responsible_updated'])) {
                             <label>Başlangıç</label>
                             <span><?= formatDateTime($treatment['started_at']) ?></span>
                         </div>
-                        <?php if ($treatment['completed_at']): ?>
+                        <?php if ($treatment['completed_at'] ?? null): ?>
                         <div class="info-item">
                             <label>Tamamlanma</label>
                             <span><?= formatDateTime($treatment['completed_at']) ?></span>
@@ -972,15 +1093,24 @@ if (isset($_GET['responsible_updated'])) {
             treatmentTypesData.forEach(type => {
                 optionsHtml += `<option value="${escapeHtml(type.name_tr)}" data-price="${type.base_price}">${escapeHtml(type.name_tr)}</option>`;
             });
-            optionsHtml += '<option value="other">Diğer</option>';
+            optionsHtml += '<option value="manual">✏️ Elle Tedavi Gir</option>';
 
             const rowHtml = `
                 <div class="treatment-row mb-2" data-index="${newIndex}">
                     <div class="row g-2 align-items-center">
                         <div class="col-md-5">
-                            <select name="treatment_types[]" class="form-select treatment-type-select" onchange="updatePrice(this)">
-                                ${optionsHtml}
-                            </select>
+                            <div class="treatment-type-wrapper">
+                                <select name="treatment_types[]" class="form-select treatment-type-select" onchange="updatePrice(this)">
+                                    ${optionsHtml}
+                                </select>
+                                <div class="manual-input-wrapper" style="display: none;">
+                                    <input type="text" name="manual_treatment_types[]" class="form-control manual-treatment-input" 
+                                           placeholder="Tedavi ismini yazınız...">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm ms-2" onclick="switchToDropdown(this)" title="Listeye Dön">
+                                        <i class="fas fa-list"></i>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-md-4">
                             <div class="input-group">
@@ -1018,7 +1148,29 @@ if (isset($_GET['responsible_updated'])) {
             const selected = select.options[select.selectedIndex];
             const price = selected.dataset.price;
             const row = select.closest('.treatment-row');
+            const wrapper = select.closest('.treatment-type-wrapper');
             const priceInput = row.querySelector('.price-input');
+            const manualWrapper = wrapper.querySelector('.manual-input-wrapper');
+            const manualInput = wrapper.querySelector('.manual-treatment-input');
+            
+            // Elle tedavi gir seçiliyse dropdown'u gizle, input göster
+            if (select.value === 'manual') {
+                select.style.display = 'none';
+                if (manualWrapper) {
+                    manualWrapper.style.display = 'flex';
+                }
+                if (manualInput) {
+                    manualInput.focus();
+                }
+            } else {
+                select.style.display = 'block';
+                if (manualWrapper) {
+                    manualWrapper.style.display = 'none';
+                }
+                if (manualInput) {
+                    manualInput.value = '';
+                }
+            }
             
             if (price && priceInput) {
                 priceInput.value = price;
@@ -1027,6 +1179,26 @@ if (isset($_GET['responsible_updated'])) {
             
             // Ortalama fiyatı göster
             showAveragePrice(select);
+        }
+        
+        // Listeye geri dön
+        function switchToDropdown(btn) {
+            const wrapper = btn.closest('.treatment-type-wrapper');
+            const select = wrapper.querySelector('.treatment-type-select');
+            const manualWrapper = wrapper.querySelector('.manual-input-wrapper');
+            const manualInput = wrapper.querySelector('.manual-treatment-input');
+            
+            // Dropdown'ı sıfırla ve göster
+            select.value = '';
+            select.style.display = 'block';
+            
+            // Manuel input'ı gizle ve temizle
+            if (manualWrapper) {
+                manualWrapper.style.display = 'none';
+            }
+            if (manualInput) {
+                manualInput.value = '';
+            }
         }
 
         // Ortalama fiyatı göster
@@ -1038,15 +1210,14 @@ if (isset($_GET['responsible_updated'])) {
             let avgDiv = row.querySelector('.avg-price-info');
             if (avgDiv) avgDiv.remove();
             
-            // Ortalama varsa göster
+            // Ortalama varsa göster (artık her zaman TL cinsinden)
             if (treatmentType && treatmentAverages[treatmentType]) {
                 const avgData = treatmentAverages[treatmentType];
-                const currencySymbol = avgData.currency === 'USD' ? '$' : (avgData.currency === 'EUR' ? '€' : '₺');
                 const avgFormatted = avgData.avg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                 
                 avgDiv = document.createElement('div');
                 avgDiv.className = 'avg-price-info';
-                avgDiv.innerHTML = `<small class="text-info"><i class="fas fa-chart-line"></i> Son ${avgData.count} tedavi ort: <strong>${currencySymbol}${avgFormatted}</strong></small>`;
+                avgDiv.innerHTML = `<small class="text-info"><i class="fas fa-chart-line"></i> Son ${avgData.count} tedavi ort: <strong>${avgFormatted} ₺</strong></small>`;
                 avgDiv.style.cssText = 'margin-top: 4px; padding-left: 5px;';
                 
                 // Row'un sonuna ekle (row içindeki row div'den sonra)
@@ -1093,6 +1264,11 @@ if (isset($_GET['responsible_updated'])) {
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
+        }
+        
+        // Hasta formunu yazdır
+        function printPatientForm() {
+            window.open('print_patient.php?id=<?= $patientId ?>', '_blank', 'width=800,height=600');
         }
     </script>
 </body>

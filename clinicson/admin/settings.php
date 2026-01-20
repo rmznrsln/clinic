@@ -123,6 +123,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message = 'Kullanıcı silindi.';
         }
     }
+    
+    // Tedavi türü ekle (sadece admin)
+    if ($_POST['action'] === 'add_treatment_type' && $user['role'] === 'admin') {
+        $treatmentName = sanitize($_POST['treatment_name'] ?? '');
+        $basePrice = (float)($_POST['base_price'] ?? 0);
+        
+        if (empty($treatmentName)) {
+            $message = 'Tedavi adı gereklidir.';
+            $messageType = 'danger';
+        } else {
+            // Aynı isimde tedavi var mı kontrol et
+            $existing = $db->fetch("SELECT id FROM treatment_types WHERE name_tr = ?", [$treatmentName]);
+            if ($existing) {
+                $message = 'Bu tedavi türü zaten mevcut.';
+                $messageType = 'danger';
+            } else {
+                $db->insert('treatment_types', [
+                    'name_tr' => $treatmentName,
+                    'name_en' => $treatmentName,
+                    'base_price' => $basePrice,
+                    'is_active' => 1
+                ]);
+                $message = 'Tedavi türü başarıyla eklendi.';
+            }
+        }
+    }
+    
+    // Tedavi türü güncelle (sadece admin)
+    if ($_POST['action'] === 'update_treatment_type' && $user['role'] === 'admin') {
+        $treatmentId = (int)($_POST['treatment_id'] ?? 0);
+        $treatmentName = sanitize($_POST['treatment_name'] ?? '');
+        $basePrice = (float)($_POST['base_price'] ?? 0);
+        
+        if ($treatmentId > 0 && !empty($treatmentName)) {
+            $db->update('treatment_types', [
+                'name_tr' => $treatmentName,
+                'name_en' => $treatmentName,
+                'base_price' => $basePrice
+            ], 'id = ?', [$treatmentId]);
+            $message = 'Tedavi türü güncellendi.';
+        }
+    }
+    
+    // Tedavi türü aktif/pasif (sadece admin)
+    if ($_POST['action'] === 'toggle_treatment_type' && $user['role'] === 'admin') {
+        $treatmentId = (int)($_POST['treatment_id'] ?? 0);
+        if ($treatmentId > 0) {
+            $treatment = $db->fetch("SELECT is_active FROM treatment_types WHERE id = ?", [$treatmentId]);
+            if ($treatment) {
+                $newStatus = $treatment['is_active'] ? 0 : 1;
+                $db->update('treatment_types', ['is_active' => $newStatus], 'id = ?', [$treatmentId]);
+                $message = $newStatus ? 'Tedavi türü aktifleştirildi.' : 'Tedavi türü pasifleştirildi.';
+            }
+        }
+    }
+    
+    // Tedavi türü sil (sadece admin)
+    if ($_POST['action'] === 'delete_treatment_type' && $user['role'] === 'admin') {
+        $treatmentId = (int)($_POST['treatment_id'] ?? 0);
+        if ($treatmentId > 0) {
+            // Önce bu tedavi türünü kullanan tedavi var mı kontrol et
+            $treatmentType = $db->fetch("SELECT name_tr FROM treatment_types WHERE id = ?", [$treatmentId]);
+            if ($treatmentType) {
+                $usageCount = $db->fetch("SELECT COUNT(*) as cnt FROM treatments WHERE treatment_type = ?", [$treatmentType['name_tr']]);
+                if ($usageCount && $usageCount['cnt'] > 0) {
+                    $message = 'Bu tedavi türü ' . $usageCount['cnt'] . ' hastada kullanılıyor. Silmek yerine pasifleştirin.';
+                    $messageType = 'warning';
+                } else {
+                    $db->query("DELETE FROM treatment_types WHERE id = ?", [$treatmentId]);
+                    $message = 'Tedavi türü silindi.';
+                }
+            }
+        }
+    }
 }
 
 // Kullanıcı listesi (admin için)
@@ -348,6 +422,14 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] === 'doctor'): ?>
+            <li>
+                <a href="balance.php">
+                    <i class="fas fa-balance-scale"></i>
+                    <span>Bilanço</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <li>
                 <a href="reports.php">
                     <i class="fas fa-chart-bar"></i>
@@ -575,30 +657,121 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
                 <div class="settings-card">
                     <h4><i class="fas fa-procedures"></i> Tedavi Türleri</h4>
 
-                    <table class="table table-sm">
-                        <thead>
-                            <tr>
-                                <th>Tedavi</th>
-                                <th>Fiyat</th>
-                                <th>Durum</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($treatmentTypes as $type): ?>
-                            <tr>
-                                <td><?= htmlspecialchars($type['name_tr']) ?></td>
-                                <td><?= formatMoney($type['base_price']) ?></td>
-                                <td>
-                                    <?php if ($type['is_active']): ?>
-                                    <span class="badge bg-success">Aktif</span>
-                                    <?php else: ?>
-                                    <span class="badge bg-secondary">Pasif</span>
+                    <?php if ($user['role'] === 'admin'): ?>
+                    <!-- Yeni Tedavi Türü Ekle -->
+                    <div class="mb-4 p-3 bg-light rounded">
+                        <h6 class="mb-3"><i class="fas fa-plus-circle"></i> Yeni Tedavi Türü Ekle</h6>
+                        <form method="POST">
+                            <input type="hidden" name="action" value="add_treatment_type">
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <input type="text" name="treatment_name" class="form-control form-control-sm" placeholder="Tedavi Adı" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" name="base_price" class="form-control" placeholder="Fiyat" step="0.01" min="0">
+                                        <span class="input-group-text">₺</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-sm btn-success w-100">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Tedavi</th>
+                                    <th>Fiyat</th>
+                                    <th>Durum</th>
+                                    <?php if ($user['role'] === 'admin'): ?>
+                                    <th>İşlem</th>
                                     <?php endif; ?>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($treatmentTypes as $type): ?>
+                                <tr>
+                                    <td><?= htmlspecialchars($type['name_tr']) ?></td>
+                                    <td><?= formatMoney($type['base_price']) ?></td>
+                                    <td>
+                                        <?php if ($type['is_active']): ?>
+                                        <span class="badge bg-success">Aktif</span>
+                                        <?php else: ?>
+                                        <span class="badge bg-secondary">Pasif</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <?php if ($user['role'] === 'admin'): ?>
+                                    <td>
+                                        <div class="btn-group btn-group-sm">
+                                            <!-- Düzenle -->
+                                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editTreatmentModal<?= $type['id'] ?>" title="Düzenle">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <!-- Aktif/Pasif -->
+                                            <form method="POST" style="display:inline;">
+                                                <input type="hidden" name="action" value="toggle_treatment_type">
+                                                <input type="hidden" name="treatment_id" value="<?= $type['id'] ?>">
+                                                <button type="submit" class="btn btn-outline-<?= $type['is_active'] ? 'secondary' : 'success' ?>" title="<?= $type['is_active'] ? 'Pasifleştir' : 'Aktifleştir' ?>">
+                                                    <i class="fas fa-<?= $type['is_active'] ? 'ban' : 'check' ?>"></i>
+                                                </button>
+                                            </form>
+                                            <!-- Sil -->
+                                            <form method="POST" style="display:inline;" onsubmit="return confirm('Bu tedavi türünü silmek istediğinize emin misiniz?')">
+                                                <input type="hidden" name="action" value="delete_treatment_type">
+                                                <input type="hidden" name="treatment_id" value="<?= $type['id'] ?>">
+                                                <button type="submit" class="btn btn-outline-danger" title="Sil">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+
+                                        <!-- Düzenleme Modal -->
+                                        <div class="modal fade" id="editTreatmentModal<?= $type['id'] ?>" tabindex="-1">
+                                            <div class="modal-dialog modal-sm">
+                                                <div class="modal-content">
+                                                    <form method="POST">
+                                                        <div class="modal-header">
+                                                            <h6 class="modal-title">Tedavi Türü Düzenle</h6>
+                                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                        </div>
+                                                        <div class="modal-body">
+                                                            <input type="hidden" name="action" value="update_treatment_type">
+                                                            <input type="hidden" name="treatment_id" value="<?= $type['id'] ?>">
+                                                            <div class="mb-3">
+                                                                <label class="form-label">Tedavi Adı</label>
+                                                                <input type="text" name="treatment_name" class="form-control" value="<?= htmlspecialchars($type['name_tr']) ?>" required>
+                                                            </div>
+                                                            <div class="mb-3">
+                                                                <label class="form-label">Baz Fiyat (₺)</label>
+                                                                <input type="number" name="base_price" class="form-control" value="<?= $type['base_price'] ?>" step="0.01" min="0">
+                                                            </div>
+                                                        </div>
+                                                        <div class="modal-footer">
+                                                            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">İptal</button>
+                                                            <button type="submit" class="btn btn-sm btn-primary">Kaydet</button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <?php endif; ?>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <?php if (empty($treatmentTypes)): ?>
+                    <p class="text-muted text-center">Henüz tedavi türü eklenmemiş.</p>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Sistem Bilgileri -->

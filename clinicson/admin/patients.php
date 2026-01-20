@@ -346,6 +346,14 @@ $patients = $db->fetchAll(
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] === 'doctor'): ?>
+            <li>
+                <a href="balance.php">
+                    <i class="fas fa-balance-scale"></i>
+                    <span>Bilanço</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
             <li>
                 <a href="reports.php">
