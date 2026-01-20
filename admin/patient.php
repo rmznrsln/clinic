@@ -34,8 +34,8 @@ $treatments = $db->fetchAll(
     [$patientId]
 );
 
-// Eski tek tedavi değişkeni - geriye uyumluluk için
-$treatment = !empty($treatments) ? $treatments[count($treatments) - 1] : null;
+// Eski tek tedavi değişkeni - geriye uyumluluk için (ilk tedavide notlar var)
+$treatment = !empty($treatments) ? $treatments[0] : null;
 
 // Tedavi türlerini getir
 $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types WHERE is_active = 1 ORDER BY name_tr");
@@ -66,9 +66,9 @@ foreach ($treatmentTypes as $type) {
     
     if (!empty($lastThree)) {
         $totalTRY = 0;
-        foreach ($lastThree as $treatment) {
-            $price = (float)$treatment['price'];
-            $currency = $treatment['currency'] ?? 'TRY';
+        foreach ($lastThree as $avgTreatment) {
+            $price = (float)$avgTreatment['price'];
+            $currency = $avgTreatment['currency'] ?? 'TRY';
             
             // Para birimini TL'ye çevir
             if ($currency === 'USD' && $rates['USD'] > 0) {
@@ -101,6 +101,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     switch ($action) {
         case 'save_treatment':
+            // Mevcut tedavilerin started_at değerini al (korumak için)
+            $existingTreatment = $db->fetch("SELECT started_at FROM treatments WHERE patient_id = ? ORDER BY id LIMIT 1", [$patientId]);
+            $existingStartedAt = $existingTreatment['started_at'] ?? date('Y-m-d H:i:s');
+            
             // Önce mevcut tedavileri sil
             $db->query("DELETE FROM treatments WHERE patient_id = ?", [$patientId]);
 
@@ -109,12 +113,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $manualTreatmentTypesArr = $_POST['manual_treatment_types'] ?? [];
             $pricesArr = $_POST['prices'] ?? [];
             $currenciesArr = $_POST['currencies'] ?? [];
+            $paymentMethod = !empty($_POST['payment_method']) ? $_POST['payment_method'] : null;
 
             $doctorNotes = sanitize($_POST['doctor_notes'] ?? '');
             $nurseNotes = sanitize($_POST['nurse_notes'] ?? '');
             $diagnosis = sanitize($_POST['diagnosis'] ?? '');
 
-            for ($i = 0; $i < count($treatmentTypesArr); $i++) {
+            $savedCount = 0;
+            $numTreatments = count($treatmentTypesArr);
+            
+            // Tedavi türlerini işle
+            for ($i = 0; $i < $numTreatments; $i++) {
                 // Eğer "manual" seçildiyse, manuel girilen değeri kullan
                 $treatmentType = $treatmentTypesArr[$i];
                 if ($treatmentType === 'manual' && !empty($manualTreatmentTypesArr[$i])) {
@@ -124,17 +133,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!empty($treatmentType) && $treatmentType !== 'manual') {
                     $treatmentData = [
                         'patient_id' => $patientId,
-                        'doctor_notes' => $i === 0 ? $doctorNotes : '', // Sadece ilk tedaviye not ekle
-                        'nurse_notes' => $i === 0 ? $nurseNotes : '',
-                        'diagnosis' => $i === 0 ? $diagnosis : '',
+                        'doctor_notes' => $savedCount === 0 ? $doctorNotes : '', // Sadece ilk tedaviye not ekle
+                        'nurse_notes' => $savedCount === 0 ? $nurseNotes : '',
+                        'diagnosis' => $savedCount === 0 ? $diagnosis : '',
                         'treatment_type' => sanitize($treatmentType),
                         'price' => (float)($pricesArr[$i] ?? 0),
                         'currency' => $currenciesArr[$i] ?? 'TRY',
+                        'payment_method' => $paymentMethod,
                         'status' => 'in_progress',
-                        'started_at' => date('Y-m-d H:i:s')
+                        'started_at' => $existingStartedAt
                     ];
                     $db->insert('treatments', $treatmentData);
+                    $savedCount++;
                 }
+            }
+            
+            // Eğer hiç tedavi kaydedilmediyse, notlar için boş bir kayıt oluştur
+            // Bu sayede doktor/hemşire notları ve teşhis korunur
+            if ($savedCount === 0) {
+                $treatmentData = [
+                    'patient_id' => $patientId,
+                    'doctor_notes' => $doctorNotes,
+                    'nurse_notes' => $nurseNotes,
+                    'diagnosis' => $diagnosis,
+                    'treatment_type' => '',
+                    'price' => 0,
+                    'currency' => 'TRY',
+                    'payment_method' => $paymentMethod,
+                    'status' => 'in_progress',
+                    'started_at' => $existingStartedAt
+                ];
+                $db->insert('treatments', $treatmentData);
             }
 
             // Hasta durumunu güncelle
@@ -184,7 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         "SELECT * FROM treatments WHERE patient_id = ? ORDER BY created_at ASC",
         [$patientId]
     );
-    $treatment = !empty($treatments) ? $treatments[count($treatments) - 1] : null;
+    $treatment = !empty($treatments) ? $treatments[0] : null;
 }
 
 if (isset($_GET['saved'])) {
@@ -599,6 +628,14 @@ if (isset($_GET['responsible_updated'])) {
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] === 'doctor'): ?>
+            <li>
+                <a href="balance.php">
+                    <i class="fas fa-balance-scale"></i>
+                    <span>Bilanço</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
             <li>
                 <a href="reports.php">
@@ -906,6 +943,33 @@ if (isset($_GET['responsible_updated'])) {
                                     <span id="totalAmount" class="fs-4 fw-bold text-primary">0,00 ₺</span>
                                 </div>
                             </div>
+
+                            <!-- Ödeme Yöntemi - Sadece Hemşire için -->
+                            <?php if ($user['role'] === 'nurse'): ?>
+                            <?php 
+                            // Mevcut ödeme yöntemini ilk tedaviden al
+                            $currentPaymentMethod = '';
+                            if (!empty($treatments)) {
+                                foreach ($treatments as $t) {
+                                    if (!empty($t['payment_method'])) {
+                                        $currentPaymentMethod = $t['payment_method'];
+                                        break;
+                                    }
+                                }
+                            }
+                            ?>
+                            <div class="mt-3 p-3 bg-light rounded">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <strong><i class="fas fa-credit-card"></i> Ödeme Yöntemi:</strong>
+                                    <select name="payment_method" class="form-select" style="max-width: 200px;">
+                                        <option value="">- Seçiniz -</option>
+                                        <option value="nakit" <?= $currentPaymentMethod === 'nakit' ? 'selected' : '' ?>>💵 Nakit</option>
+                                        <option value="kredi_karti" <?= $currentPaymentMethod === 'kredi_karti' ? 'selected' : '' ?>>💳 Kredi Kartı</option>
+                                        <option value="transfer" <?= $currentPaymentMethod === 'transfer' ? 'selected' : '' ?>>🏦 Transfer</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <?php endif; ?>
                         </div>
 
                         <div class="mb-3">
@@ -976,7 +1040,7 @@ if (isset($_GET['responsible_updated'])) {
                     </form>
                 </div>
 
-                <?php if ($treatment && $treatment['started_at']): ?>
+                <?php if ($treatment && ($treatment['started_at'] ?? null)): ?>
                 <div class="info-card">
                     <h4 class="card-title"><i class="fas fa-history"></i> Tedavi Geçmişi</h4>
                     <div class="info-grid">
@@ -984,7 +1048,7 @@ if (isset($_GET['responsible_updated'])) {
                             <label>Başlangıç</label>
                             <span><?= formatDateTime($treatment['started_at']) ?></span>
                         </div>
-                        <?php if ($treatment['completed_at']): ?>
+                        <?php if ($treatment['completed_at'] ?? null): ?>
                         <div class="info-item">
                             <label>Tamamlanma</label>
                             <span><?= formatDateTime($treatment['completed_at']) ?></span>

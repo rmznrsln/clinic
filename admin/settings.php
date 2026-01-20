@@ -422,6 +422,14 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] === 'doctor'): ?>
+            <li>
+                <a href="balance.php">
+                    <i class="fas fa-balance-scale"></i>
+                    <span>Bilanço</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <li>
                 <a href="reports.php">
                     <i class="fas fa-chart-bar"></i>

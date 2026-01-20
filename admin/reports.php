@@ -500,6 +500,14 @@ $howFoundCounts = array_column($howFoundStats, 'count');
                     <span>Tüm Hastalar</span>
                 </a>
             </li>
+            <?php if ($user['role'] === 'doctor'): ?>
+            <li>
+                <a href="balance.php">
+                    <i class="fas fa-balance-scale"></i>
+                    <span>Bilanço</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <li>
                 <a href="reports.php" class="active">
                     <i class="fas fa-chart-bar"></i>
