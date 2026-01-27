@@ -40,14 +40,8 @@ $treatment = !empty($treatments) ? $treatments[0] : null;
 // Tedavi türlerini getir
 $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types WHERE is_active = 1 ORDER BY name_tr");
 
-// Kullanıcıları getir (hasta sorumlusu için)
-$users = $db->fetchAll("SELECT id, full_name, role FROM users WHERE is_active = 1 ORDER BY full_name");
-
-// Hasta sorumlusu bilgisini getir
-$responsibleUser = null;
-if (!empty($patient['responsible_user_id'])) {
-    $responsibleUser = $db->fetch("SELECT id, full_name, role FROM users WHERE id = ?", [$patient['responsible_user_id']]);
-}
+// Hasta sorumlularını getir (ayarlardan elle eklenenler)
+$patientResponsibles = $db->fetchAll("SELECT * FROM patient_responsibles WHERE is_active = 1 ORDER BY name");
 
 // Döviz kurlarını al
 $rates = getTCMBRates();
@@ -200,8 +194,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             break;
 
         case 'update_responsible':
-            $responsibleUserId = !empty($_POST['responsible_user_id']) ? (int)$_POST['responsible_user_id'] : null;
-            $db->update('patients', ['responsible_user_id' => $responsibleUserId], 'id = ?', [$patientId]);
+            $responsibleName = !empty($_POST['responsible_name']) ? sanitize($_POST['responsible_name']) : null;
+            $db->update('patients', ['responsible_name' => $responsibleName], 'id = ?', [$patientId]);
             $message = 'Hasta sorumlusu güncellendi.';
             redirect("patient.php?id=$patientId&responsible_updated=1");
             break;
@@ -598,9 +592,7 @@ if (isset($_GET['responsible_updated'])) {
     <!-- Sidebar -->
     <aside class="sidebar">
         <div class="sidebar-header">
-            <i class="fas fa-clinic-medical fa-2x"></i>
-            <h2>Klinik Yönetim</h2>
-            <small>Dr. Feridun Elmas</small>
+            <img src="../assets/logo-white.png" alt="Op. Dr. Feridun Elmas" style="max-width: 200px; height: auto; margin-bottom: 10px;">
             
             <?php $rates = getTCMBRates(); ?>
             <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
@@ -744,11 +736,11 @@ if (isset($_GET['responsible_updated'])) {
                             <label><i class="fas fa-user-tie"></i> Hasta Sorumlusu</label>
                             <form method="POST" action="" class="d-inline">
                                 <input type="hidden" name="action" value="update_responsible">
-                                <select name="responsible_user_id" class="form-select form-select-sm" onchange="this.form.submit()" style="width: auto; display: inline-block;">
+                                <select name="responsible_name" class="form-select form-select-sm" onchange="this.form.submit()" style="width: auto; display: inline-block;">
                                     <option value="">- Seçiniz -</option>
-                                    <?php foreach ($users as $u): ?>
-                                    <option value="<?= $u['id'] ?>" <?= ($patient['responsible_user_id'] ?? '') == $u['id'] ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($u['full_name']) ?> (<?= ucfirst($u['role']) ?>)
+                                    <?php foreach ($patientResponsibles as $pr): ?>
+                                    <option value="<?= htmlspecialchars($pr['name']) ?>" <?= ($patient['responsible_name'] ?? '') == $pr['name'] ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($pr['name']) ?>
                                     </option>
                                     <?php endforeach; ?>
                                 </select>
@@ -776,10 +768,17 @@ if (isset($_GET['responsible_updated'])) {
                     </div>
                     <?php endif; ?>
 
+                    <?php if (!empty($patient['allergic_reactions'])): ?>
+                    <div class="health-warning" style="background: #f8d7da; border-left-color: #dc3545;">
+                        <label style="color: #721c24;"><i class="fas fa-allergies"></i> Alerjik Reaksiyonlar</label>
+                        <p style="margin:0; color: #721c24;"><?= nl2br(htmlspecialchars($patient['allergic_reactions'])) ?></p>
+                    </div>
+                    <?php endif; ?>
+
                     <div class="info-grid">
                         <div class="info-item">
                             <label>Sigara Kullanımı</label>
-                            <span><?= getSmokingText($patient['smoking']) ?></span>
+                            <span><?= getSmokingText($patient['smoking']) ?><?php if ($patient['smoking'] === 'yes' && !empty($patient['smoking_quantity'])): ?> <strong>(<?= (int)$patient['smoking_quantity'] ?> adet/gün)</strong><?php endif; ?></span>
                         </div>
                     </div>
 
@@ -847,6 +846,8 @@ if (isset($_GET['responsible_updated'])) {
                                                         <?php foreach ($treatmentTypes as $type): ?>
                                                         <option value="<?= htmlspecialchars($type['name_tr']) ?>"
                                                                 data-price="<?= $type['base_price'] ?>"
+                                                                data-price-eur="<?= $type['base_price_eur'] ?? 0 ?>"
+                                                                data-price-usd="<?= $type['base_price_usd'] ?? 0 ?>"
                                                                 <?= ($t['treatment_type'] ?? '') === $type['name_tr'] ? 'selected' : '' ?>>
                                                             <?= htmlspecialchars($type['name_tr']) ?>
                                                         </option>
@@ -872,9 +873,9 @@ if (isset($_GET['responsible_updated'])) {
                                                     <input type="hidden" name="currencies[]" value="<?= $t['currency'] ?? 'TRY' ?>">
                                                     <span class="input-group-text"><?= $t['currency'] === 'USD' ? '$' : ($t['currency'] === 'EUR' ? '€' : '₺') ?></span>
                                                     <?php else: ?>
-                                                    <input type="number" name="prices[]" class="form-control price-input" 
-                                                           value="<?= $t['price'] ?? '' ?>" step="0.01" placeholder="0.00" onchange="calculateTotal()">
-                                                    <select name="currencies[]" class="form-select" style="max-width: 70px;" onchange="calculateTotal()">
+                                                    <input type="number" name="prices[]" class="form-control price-input"
+                                                           value="<?= $t['price'] ?? '' ?>" step="1" placeholder="0" onchange="calculateTotal()">
+                                                    <select name="currencies[]" class="form-select" style="max-width: 70px;" onchange="updatePriceOnCurrencyChange(this)">
                                                         <option value="TRY" <?= ($t['currency'] ?? 'TRY') === 'TRY' ? 'selected' : '' ?>>₺</option>
                                                         <option value="USD" <?= ($t['currency'] ?? '') === 'USD' ? 'selected' : '' ?>>$</option>
                                                         <option value="EUR" <?= ($t['currency'] ?? '') === 'EUR' ? 'selected' : '' ?>>€</option>
@@ -904,7 +905,9 @@ if (isset($_GET['responsible_updated'])) {
                                                         <option value="">- Seçiniz -</option>
                                                         <?php foreach ($treatmentTypes as $type): ?>
                                                         <option value="<?= htmlspecialchars($type['name_tr']) ?>"
-                                                                data-price="<?= $type['base_price'] ?>">
+                                                                data-price="<?= $type['base_price'] ?>"
+                                                                data-price-eur="<?= $type['base_price_eur'] ?? 0 ?>"
+                                                                data-price-usd="<?= $type['base_price_usd'] ?? 0 ?>">
                                                             <?= htmlspecialchars($type['name_tr']) ?>
                                                         </option>
                                                         <?php endforeach; ?>
@@ -921,9 +924,9 @@ if (isset($_GET['responsible_updated'])) {
                                             </div>
                                             <div class="col-md-4">
                                                 <div class="input-group">
-                                                    <input type="number" name="prices[]" class="form-control price-input" 
-                                                           step="0.01" placeholder="0.00" onchange="calculateTotal()">
-                                                    <select name="currencies[]" class="form-select" style="max-width: 70px;" onchange="calculateTotal()">
+                                                    <input type="number" name="prices[]" class="form-control price-input"
+                                                           step="1" placeholder="0" onchange="calculateTotal()">
+                                                    <select name="currencies[]" class="form-select" style="max-width: 70px;" onchange="updatePriceOnCurrencyChange(this)">
                                                         <option value="TRY">₺</option>
                                                         <option value="USD">$</option>
                                                         <option value="EUR">€</option>
@@ -961,11 +964,14 @@ if (isset($_GET['responsible_updated'])) {
                             <div class="mt-3 p-3 bg-light rounded">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <strong><i class="fas fa-credit-card"></i> Ödeme Yöntemi:</strong>
-                                    <select name="payment_method" class="form-select" style="max-width: 200px;">
+                                    <select name="payment_method" class="form-select" style="max-width: 250px;">
                                         <option value="">- Seçiniz -</option>
                                         <option value="nakit" <?= $currentPaymentMethod === 'nakit' ? 'selected' : '' ?>>💵 Nakit</option>
                                         <option value="kredi_karti" <?= $currentPaymentMethod === 'kredi_karti' ? 'selected' : '' ?>>💳 Kredi Kartı</option>
                                         <option value="transfer" <?= $currentPaymentMethod === 'transfer' ? 'selected' : '' ?>>🏦 Transfer</option>
+                                        <option value="nakit_kredi" <?= $currentPaymentMethod === 'nakit_kredi' ? 'selected' : '' ?>>💵💳 Nakit / Kredi Kartı</option>
+                                        <option value="nakit_transfer" <?= $currentPaymentMethod === 'nakit_transfer' ? 'selected' : '' ?>>💵🏦 Nakit / Transfer</option>
+                                        <option value="kredi_transfer" <?= $currentPaymentMethod === 'kredi_transfer' ? 'selected' : '' ?>>💳🏦 Kredi Kartı / Transfer</option>
                                     </select>
                                 </div>
                             </div>
@@ -1069,9 +1075,39 @@ if (isset($_GET['responsible_updated'])) {
     <script>
         // Tedavi türleri verileri
         const treatmentTypesData = <?= json_encode($treatmentTypes) ?>;
-        
+
         // Tedavi ortalama fiyatları
         const treatmentAverages = <?= json_encode($treatmentAverages) ?>;
+
+        // Hasta uyruğu
+        const patientNationality = '<?= strtolower($patient['nationality'] ?? '') ?>';
+
+        // Uyruğa göre varsayılan para birimi belirleme
+        function getDefaultCurrencyByNationality(nationality) {
+            const nat = nationality.toLowerCase();
+
+            // EUR ülkeleri
+            const eurCountries = ['almanya', 'germany', 'deutschland', 'fransa', 'france', 'italya', 'italy', 'italia',
+                                  'ispanya', 'spain', 'hollanda', 'netherlands', 'belçika', 'belgium', 'avusturya', 'austria',
+                                  'yunanistan', 'greece', 'portekiz', 'portugal', 'irlanda', 'ireland', 'finlandiya', 'finland',
+                                  'avrupa', 'europe', 'eu', 'german', 'french', 'italian', 'spanish', 'dutch'];
+
+            // USD ülkeleri
+            const usdCountries = ['amerika', 'usa', 'abd', 'united states', 'amerikan', 'american', 'kanada', 'canada',
+                                  'meksika', 'mexico', 'brezilya', 'brazil', 'arjantin', 'argentina', 'kolombiya', 'colombia'];
+
+            // TRY ülkeleri
+            const tryCountries = ['türkiye', 'turkey', 'türk', 'turkish', 'kktc', 'kıbrıs', 'cyprus'];
+
+            if (eurCountries.some(c => nat.includes(c))) return 'EUR';
+            if (usdCountries.some(c => nat.includes(c))) return 'USD';
+            if (tryCountries.some(c => nat.includes(c))) return 'TRY';
+
+            // Varsayılan: TRY
+            return 'TRY';
+        }
+
+        const defaultCurrency = getDefaultCurrencyByNationality(patientNationality);
 
         // Sayfa yüklendiğinde toplam hesapla
         document.addEventListener('DOMContentLoaded', function() {
@@ -1091,7 +1127,7 @@ if (isset($_GET['responsible_updated'])) {
             // Tedavi seçeneklerini oluştur
             let optionsHtml = '<option value="">- Seçiniz -</option>';
             treatmentTypesData.forEach(type => {
-                optionsHtml += `<option value="${escapeHtml(type.name_tr)}" data-price="${type.base_price}">${escapeHtml(type.name_tr)}</option>`;
+                optionsHtml += `<option value="${escapeHtml(type.name_tr)}" data-price="${type.base_price}" data-price-eur="${type.base_price_eur || 0}" data-price-usd="${type.base_price_usd || 0}">${escapeHtml(type.name_tr)}</option>`;
             });
             optionsHtml += '<option value="manual">✏️ Elle Tedavi Gir</option>';
 
@@ -1114,9 +1150,9 @@ if (isset($_GET['responsible_updated'])) {
                         </div>
                         <div class="col-md-4">
                             <div class="input-group">
-                                <input type="number" name="prices[]" class="form-control price-input" 
-                                       step="0.01" placeholder="0.00" onchange="calculateTotal()">
-                                <select name="currencies[]" class="form-select" style="max-width: 70px;" onchange="calculateTotal()">
+                                <input type="number" name="prices[]" class="form-control price-input"
+                                       step="1" placeholder="0" onchange="calculateTotal()">
+                                <select name="currencies[]" class="form-select" style="max-width: 70px;" onchange="updatePriceOnCurrencyChange(this)">
                                     <option value="TRY">₺</option>
                                     <option value="USD">$</option>
                                     <option value="EUR">€</option>
@@ -1146,13 +1182,13 @@ if (isset($_GET['responsible_updated'])) {
         // Tedavi türü seçilince fiyatı güncelle
         function updatePrice(select) {
             const selected = select.options[select.selectedIndex];
-            const price = selected.dataset.price;
             const row = select.closest('.treatment-row');
             const wrapper = select.closest('.treatment-type-wrapper');
             const priceInput = row.querySelector('.price-input');
+            const currencySelect = row.querySelector('select[name="currencies[]"]');
             const manualWrapper = wrapper.querySelector('.manual-input-wrapper');
             const manualInput = wrapper.querySelector('.manual-treatment-input');
-            
+
             // Elle tedavi gir seçiliyse dropdown'u gizle, input göster
             if (select.value === 'manual') {
                 select.style.display = 'none';
@@ -1171,12 +1207,33 @@ if (isset($_GET['responsible_updated'])) {
                     manualInput.value = '';
                 }
             }
-            
-            if (price && priceInput) {
-                priceInput.value = price;
+
+            // Uyruğa göre fiyat ve para birimi seç
+            if (select.value && select.value !== 'manual' && priceInput && currencySelect) {
+                const priceTry = parseFloat(selected.dataset.price) || 0;
+                const priceEur = parseFloat(selected.dataset.priceEur) || 0;
+                const priceUsd = parseFloat(selected.dataset.priceUsd) || 0;
+
+                let selectedPrice = priceTry;
+                let selectedCurrency = 'TRY';
+
+                // Uyruğa göre en uygun fiyatı seç
+                if (defaultCurrency === 'EUR' && priceEur > 0) {
+                    selectedPrice = priceEur;
+                    selectedCurrency = 'EUR';
+                } else if (defaultCurrency === 'USD' && priceUsd > 0) {
+                    selectedPrice = priceUsd;
+                    selectedCurrency = 'USD';
+                } else if (priceTry > 0) {
+                    selectedPrice = priceTry;
+                    selectedCurrency = 'TRY';
+                }
+
+                priceInput.value = selectedPrice;
+                currencySelect.value = selectedCurrency;
                 calculateTotal();
             }
-            
+
             // Ortalama fiyatı göster
             showAveragePrice(select);
         }
@@ -1223,6 +1280,39 @@ if (isset($_GET['responsible_updated'])) {
                 // Row'un sonuna ekle (row içindeki row div'den sonra)
                 row.appendChild(avgDiv);
             }
+        }
+
+        // Para birimi değiştiğinde fiyatı güncelle
+        function updatePriceOnCurrencyChange(currencySelect) {
+            const row = currencySelect.closest('.treatment-row');
+            const treatmentSelect = row.querySelector('.treatment-type-select');
+            const priceInput = row.querySelector('.price-input');
+
+            // Tedavi seçili değilse veya manuel girişse sadece toplamı güncelle
+            if (!treatmentSelect || !treatmentSelect.value || treatmentSelect.value === 'manual') {
+                calculateTotal();
+                return;
+            }
+
+            const selected = treatmentSelect.options[treatmentSelect.selectedIndex];
+            const newCurrency = currencySelect.value;
+
+            const priceTry = parseFloat(selected.dataset.price) || 0;
+            const priceEur = parseFloat(selected.dataset.priceEur) || 0;
+            const priceUsd = parseFloat(selected.dataset.priceUsd) || 0;
+
+            // Seçilen para birimine göre fiyatı getir
+            let newPrice = 0;
+            if (newCurrency === 'EUR') {
+                newPrice = priceEur > 0 ? priceEur : 0;
+            } else if (newCurrency === 'USD') {
+                newPrice = priceUsd > 0 ? priceUsd : 0;
+            } else {
+                newPrice = priceTry > 0 ? priceTry : 0;
+            }
+
+            priceInput.value = newPrice;
+            calculateTotal();
         }
 
         // Toplam tutarı hesapla

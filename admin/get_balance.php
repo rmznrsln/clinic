@@ -21,28 +21,32 @@ if ($user['role'] !== 'doctor') {
 
 $date = $_GET['date'] ?? date('Y-m-d');
 
-// Belirtilen tarihteki tedavileri getir
+// Belirtilen tarihteki TAMAMLANMIŞ tedavileri getir
 $balanceData = $db->fetchAll("
     SELECT 
         p.first_name,
         p.last_name,
         p.nationality,
+        p.responsible_name,
         t.treatment_type,
         t.price,
         t.currency,
         t.payment_method,
-        t.created_at
+        t.completed_at
     FROM treatments t
     JOIN patients p ON t.patient_id = p.id
-    WHERE DATE(t.created_at) = ?
-    ORDER BY t.created_at DESC
+    WHERE DATE(t.completed_at) = ? AND t.status = 'completed'
+    ORDER BY t.completed_at DESC
 ", [$date]);
 
 // Ödeme yöntemi çevirisi
 $paymentMethodLabels = [
     'nakit' => '💵 Nakit',
     'kredi_karti' => '💳 Kredi Kartı',
-    'transfer' => '🏦 Transfer'
+    'transfer' => '🏦 Transfer',
+    'nakit_kredi' => '💵💳 Nakit / Kredi Kartı',
+    'nakit_transfer' => '💵🏦 Nakit / Transfer',
+    'kredi_transfer' => '💳🏦 Kredi Kartı / Transfer'
 ];
 
 // Toplam hesaplama
@@ -55,18 +59,21 @@ $totals = [
 $result = [];
 foreach ($balanceData as $row) {
     $currency = $row['currency'] ?? 'TRY';
-    $price = (float)($row['price'] ?? 0);
-    
+    $price = (float) ($row['price'] ?? 0);
+
     $totals[$currency] += $price;
-    
+
     // Para birimi sembolü
     $currencySymbol = '₺';
-    if ($currency === 'USD') $currencySymbol = '$';
-    if ($currency === 'EUR') $currencySymbol = '€';
-    
+    if ($currency === 'USD')
+        $currencySymbol = '$';
+    if ($currency === 'EUR')
+        $currencySymbol = '€';
+
     $result[] = [
         'name' => $row['first_name'] . ' ' . $row['last_name'],
         'nationality' => getNationalityText($row['nationality'] ?? ''),
+        'responsible_name' => $row['responsible_name'] ?? '-',
         'treatment_type' => $row['treatment_type'] ?? '-',
         'price' => number_format($price, 2, ',', '.') . ' ' . $currencySymbol,
         'price_raw' => $price,

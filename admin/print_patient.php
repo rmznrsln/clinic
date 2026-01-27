@@ -2,7 +2,7 @@
 /**
  * Hasta Formu Yazdırma Sayfası
  * Hemşirelerin hastaya imzalatması için yazdırabileceği form
- * Hastanın formu doldurduğu dilde gösterilir
+ * KURUMSAL KİMLİK TASARIMI - Antetli kağıt formatında
  */
 
 require_once __DIR__ . '/../includes/helpers.php';
@@ -14,7 +14,7 @@ $db = Database::getInstance();
 $user = getCurrentUser();
 
 // Hasta ID kontrolü
-$patientId = (int)($_GET['id'] ?? 0);
+$patientId = (int) ($_GET['id'] ?? 0);
 if ($patientId <= 0) {
     die('Geçersiz hasta ID');
 }
@@ -25,170 +25,202 @@ if (!$patient) {
     die('Hasta bulunamadı');
 }
 
-// Hastanın dilini al ve dil dosyasını yükle
+// Türkçe dil dosyasını yükle (alan adları için)
+$trLang = require __DIR__ . '/../languages/tr.php';
+
+// Hastanın dil dosyasını yükle (değerler için - cinsiyet, sigara vb.)
 $patientLang = $patient['language'] ?? 'tr';
-$langFile = __DIR__ . '/../languages/' . $patientLang . '.php';
-if (file_exists($langFile)) {
-    $lang = require $langFile;
+$patientLangFile = __DIR__ . '/../languages/' . $patientLang . '.php';
+if (file_exists($patientLangFile)) {
+    $valueLang = require $patientLangFile;
 } else {
-    $lang = require __DIR__ . '/../languages/tr.php';
+    $valueLang = $trLang;
 }
 
-// Dile göre metin döndüren yardımcı fonksiyon
-function t($key, $lang) {
-    return $lang[$key] ?? $key;
+// Türkçe metin döndüren yardımcı fonksiyon (bu dosyaya özel)
+function t_print($key)
+{
+    global $trLang;
+    return $trLang[$key] ?? $key;
 }
 
-// Dile göre cinsiyet metni
-function getGenderTextByLang($gender, $lang) {
+// Dile göre cinsiyet metni (hastanın dilinde) - bu dosyaya özel
+function getGenderTextPrint($gender)
+{
+    global $valueLang;
     $map = [
-        'male' => t('gender_male', $lang),
-        'female' => t('gender_female', $lang),
-        'other' => t('gender_other', $lang)
+        'male' => $valueLang['gender_male'] ?? 'Erkek',
+        'female' => $valueLang['gender_female'] ?? 'Kadın',
+        'other' => $valueLang['gender_other'] ?? 'Diğer'
     ];
-    return $map[$gender] ?? t('gender_not_specified', $lang);
+    return $map[$gender] ?? ($valueLang['gender_not_specified'] ?? 'Belirtilmemiş');
 }
 
-// Dile göre sigara metni
-function getSmokingTextByLang($smoking, $lang) {
+// Dile göre sigara metni (hastanın dilinde) - bu dosyaya özel
+function getSmokingTextPrint($smoking)
+{
+    global $valueLang;
     $map = [
-        'yes' => t('smoking_yes', $lang),
-        'no' => t('smoking_no', $lang),
-        'quit' => t('smoking_quit', $lang)
+        'yes' => $valueLang['smoking_yes'] ?? 'Evet',
+        'no' => $valueLang['smoking_no'] ?? 'Hayır',
+        'quit' => $valueLang['smoking_quit'] ?? 'Bıraktım'
     ];
     return $map[$smoking] ?? '-';
 }
 
-// Dile göre nasıl ulaştı metni
-function getHowFoundTextByLang($how, $lang) {
+// Dile göre nasıl ulaştı metni (hastanın dilinde) - bu dosyaya özel
+function getHowFoundTextPrint($how)
+{
+    global $valueLang;
     $map = [
-        'social_media' => t('how_social_media', $lang),
-        'website' => t('how_website', $lang),
-        'reference' => t('how_reference', $lang),
-        'recommendation' => t('how_recommendation', $lang),
-        'other' => t('how_other', $lang)
+        'social_media' => $valueLang['how_social_media'] ?? 'Sosyal Medya',
+        'website' => $valueLang['how_website'] ?? 'Web Sitesi',
+        'reference' => $valueLang['how_reference'] ?? 'Referans',
+        'recommendation' => $valueLang['how_recommendation'] ?? 'Tavsiye',
+        'other' => $valueLang['how_other'] ?? 'Diğer'
     ];
     return $map[$how] ?? '-';
 }
 
-// Dil yönü (RTL için Arapça)
-$isRTL = $patientLang === 'ar';
-$dirAttr = $isRTL ? 'rtl' : 'ltr';
-
-// Onay metinleri dile göre
-$consentTexts = [
-    'tr' => 'Yukarıda belirtilen bilgilerin doğru olduğunu, tedavi sürecim hakkında bilgilendirildiğimi ve kişisel verilerimin Op. Dr. Feridun Elmas Plastik ve Estetik Cerrahi Kliniği tarafından tedavi sürecim kapsamında işlenmesine onay verdiğimi beyan ederim.',
-    'en' => 'I confirm that the information provided above is accurate, that I have been informed about my treatment process, and that I consent to the processing of my personal data by Op. Dr. Feridun Elmas Plastic and Aesthetic Surgery Clinic within the scope of my treatment.',
-    'de' => 'Ich bestätige, dass die oben genannten Informationen korrekt sind, dass ich über meinen Behandlungsprozess informiert wurde und dass ich der Verarbeitung meiner persönlichen Daten durch die Op. Dr. Feridun Elmas Klinik für Plastische und Ästhetische Chirurgie im Rahmen meiner Behandlung zustimme.',
-    'fr' => 'Je confirme que les informations fournies ci-dessus sont exactes, que j\'ai été informé(e) de mon processus de traitement et que je consens au traitement de mes données personnelles par la Clinique de Chirurgie Plastique et Esthétique Op. Dr. Feridun Elmas dans le cadre de mon traitement.',
-    'ru' => 'Подтверждаю, что указанная выше информация верна, что я был(а) проинформирован(а) о процессе лечения и даю согласие на обработку моих персональных данных клиникой пластической и эстетической хирургии Op. Dr. Feridun Elmas в рамках моего лечения.',
-    'ar' => 'أؤكد أن المعلومات المذكورة أعلاه صحيحة، وأنني قد تم إبلاغي بعملية العلاج الخاصة بي، وأوافق على معالجة بياناتي الشخصية من قبل عيادة الدكتور فريدون إلماس للجراحة التجميلية في نطاق علاجي.',
-    'it' => 'Confermo che le informazioni fornite sopra sono accurate, che sono stato informato sul mio processo di trattamento e che acconsento al trattamento dei miei dati personali da parte della Clinica di Chirurgia Plastica ed Estetica Op. Dr. Feridun Elmas nell\'ambito del mio trattamento.'
-];
-
-$signatureTexts = [
-    'tr' => ['patient' => 'Hasta Adı Soyadı ve İmzası', 'clinic' => 'Klinik Yetkilisi', 'date' => 'Tarih'],
-    'en' => ['patient' => 'Patient Name and Signature', 'clinic' => 'Clinic Representative', 'date' => 'Date'],
-    'de' => ['patient' => 'Name und Unterschrift des Patienten', 'clinic' => 'Klinikvertreter', 'date' => 'Datum'],
-    'fr' => ['patient' => 'Nom et Signature du Patient', 'clinic' => 'Représentant de la Clinique', 'date' => 'Date'],
-    'ru' => ['patient' => 'ФИО и подпись пациента', 'clinic' => 'Представитель клиники', 'date' => 'Дата'],
-    'ar' => ['patient' => 'اسم المريض وتوقيعه', 'clinic' => 'ممثل العيادة', 'date' => 'التاريخ'],
-    'it' => ['patient' => 'Nome e Firma del Paziente', 'clinic' => 'Rappresentante della Clinica', 'date' => 'Data']
-];
-
-$consentText = $consentTexts[$patientLang] ?? $consentTexts['en'];
-$signText = $signatureTexts[$patientLang] ?? $signatureTexts['en'];
-
-// Boş değer metni
-$notSpecifiedTexts = [
-    'tr' => 'Belirtilmemiş',
-    'en' => 'Not specified',
-    'de' => 'Nicht angegeben',
-    'fr' => 'Non spécifié',
-    'ru' => 'Не указано',
-    'ar' => 'غير محدد',
-    'it' => 'Non specificato'
-];
-$notSpecified = $notSpecifiedTexts[$patientLang] ?? $notSpecifiedTexts['en'];
+// Boş değer metni (Türkçe)
+$notSpecified = 'Belirtilmemiş';
 ?>
 <!DOCTYPE html>
-<html lang="<?= $patientLang ?>" dir="<?= $dirAttr ?>">
+<html lang="tr">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= t('patient_form', $lang) ?> - <?= htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']) ?></title>
+    <title>Hasta Formu - <?= htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']) ?></title>
     <style>
+        :root {
+            --primary-teal: #3d9a9a;
+            --dark-teal: #2d7a7a;
+            --light-teal: #e8f5f5;
+        }
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
 
+        @page {
+            size: A4;
+            margin: 0;
+        }
+
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            font-size: 12pt;
+            font-size: 11pt;
             line-height: 1.4;
             color: #333;
-            padding: 20px;
             background: white;
-            direction: <?= $dirAttr ?>;
+            min-height: 100vh;
+            position: relative;
         }
 
+        .page-container {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            padding: 30px 50px 80px 50px;
+        }
+
+        /* Watermark */
+        .watermark {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 400px;
+            height: 400px;
+            opacity: 0.06;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .watermark svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Header - Logo */
         .print-header {
             text-align: center;
-            border-bottom: 2px solid #0e3055;
-            padding-bottom: 15px;
-            margin-bottom: 20px;
+            padding-bottom: 25px;
+            margin-bottom: 25px;
+            border-bottom: 2px solid var(--primary-teal);
+            position: relative;
+            z-index: 1;
         }
 
-        .print-header h1 {
-            color: #0e3055;
-            font-size: 18pt;
-            margin-bottom: 5px;
+        .logo-image {
+            max-width: 200px;
+            height: auto;
+            margin-bottom: 10px;
         }
 
-        .print-header p {
+        .form-subtitle {
+            margin-top: 15px;
+            font-size: 12pt;
             color: #666;
-            font-size: 10pt;
+            font-weight: 500;
         }
 
-        .form-title {
-            background: #0e3055;
+        /* Content */
+        .content {
+            flex: 1;
+            position: relative;
+            z-index: 1;
+        }
+
+        .section-title {
+            background: var(--primary-teal);
             color: white;
             padding: 8px 15px;
-            font-size: 12pt;
-            font-weight: bold;
-            margin: 20px 0 10px;
+            font-size: 11pt;
+            font-weight: 600;
+            margin: 20px 0 12px;
+            border-radius: 4px;
+        }
+
+        .section-title:first-child {
+            margin-top: 0;
         }
 
         .form-section {
-            border: 1px solid #ddd;
-            padding: 15px;
             margin-bottom: 15px;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px 30px;
         }
 
         .form-row {
             display: flex;
-            margin-bottom: 10px;
-            border-bottom: 1px dotted #ccc;
-            padding-bottom: 8px;
+            padding: 6px 0;
+            border-bottom: 1px dotted #ddd;
         }
 
-        .form-row:last-child {
-            border-bottom: none;
-            margin-bottom: 0;
-            padding-bottom: 0;
+        .form-row.full-width {
+            grid-column: 1 / -1;
         }
 
         .form-label {
-            width: 180px;
-            font-weight: bold;
-            color: #0e3055;
+            width: 140px;
+            font-weight: 600;
+            color: var(--dark-teal);
             flex-shrink: 0;
+            font-size: 10pt;
         }
 
         .form-value {
             flex: 1;
+            font-size: 10pt;
         }
 
         .form-value.empty {
@@ -197,26 +229,45 @@ $notSpecified = $notSpecifiedTexts[$patientLang] ?? $notSpecifiedTexts['en'];
         }
 
         .health-warning {
-            background: #fff3cd;
-            border-<?= $isRTL ? 'right' : 'left' ?>: 4px solid #ffc107;
-            padding: 10px;
+            background: #fff8e6;
+            border-left: 3px solid #f0ad4e;
+            padding: 10px 12px;
             margin: 10px 0;
+            border-radius: 0 4px 4px 0;
         }
 
         .health-warning .label {
-            font-weight: bold;
-            color: #856404;
+            font-weight: 600;
+            color: #8a6d3b;
+            margin-bottom: 4px;
+            font-size: 10pt;
         }
 
+        .health-warning .value {
+            font-size: 10pt;
+        }
+
+        /* Signature Section */
         .signature-section {
-            margin-top: 40px;
+            margin-top: 30px;
             page-break-inside: avoid;
+        }
+
+        .consent-text {
+            font-size: 9pt;
+            line-height: 1.5;
+            text-align: justify;
+            margin-bottom: 20px;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            background: #fafafa;
+            border-radius: 4px;
         }
 
         .signature-box {
             display: flex;
             justify-content: space-between;
-            margin-top: 30px;
+            margin-top: 25px;
         }
 
         .signature-area {
@@ -226,186 +277,258 @@ $notSpecified = $notSpecifiedTexts[$patientLang] ?? $notSpecifiedTexts['en'];
 
         .signature-line {
             border-top: 1px solid #333;
-            margin-top: 60px;
-            padding-top: 5px;
-            font-size: 10pt;
+            margin-top: 50px;
+            padding-top: 8px;
+            font-size: 9pt;
+            font-weight: 600;
         }
 
         .date-line {
-            margin-top: 10px;
-            font-size: 10pt;
+            margin-top: 8px;
+            font-size: 9pt;
+            color: #666;
         }
 
-        .consent-text {
-            font-size: 10pt;
-            line-height: 1.6;
-            text-align: justify;
-            margin-bottom: 20px;
-            padding: 15px;
-            border: 1px solid #ddd;
-            background: #f9f9f9;
+        /* Footer */
+        .footer-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 25px;
+            background: var(--primary-teal);
         }
 
-        .print-btn {
+        .footer-info {
+            text-align: center;
+            font-size: 8pt;
+            color: #999;
+            margin-top: 20px;
+            padding-bottom: 30px;
+        }
+
+        /* Print Button */
+        .no-print {
             position: fixed;
             top: 20px;
-            <?= $isRTL ? 'left' : 'right' ?>: 20px;
-            background: #0e3055;
-            color: white;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 1000;
+        }
+
+        .btn {
+            padding: 10px 20px;
             border: none;
-            padding: 12px 24px;
-            border-radius: 8px;
+            border-radius: 6px;
             cursor: pointer;
-            font-size: 14px;
+            font-size: 13px;
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
         }
 
-        .print-btn:hover {
-            background: #1a4a7a;
+        .btn-print {
+            background: var(--primary-teal);
+            color: white;
         }
 
-        .close-btn {
-            position: fixed;
-            top: 20px;
-            <?= $isRTL ? 'left' : 'right' ?>: 140px;
+        .btn-print:hover {
+            background: var(--dark-teal);
+        }
+
+        .btn-close {
             background: #6c757d;
             color: white;
-            border: none;
-            padding: 12px 24px;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 14px;
         }
 
         @media print {
-            .print-btn, .close-btn {
+            .no-print {
                 display: none !important;
             }
 
             body {
-                padding: 0;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
             }
 
-            .form-section {
-                page-break-inside: avoid;
+            .page-container {
+                padding-bottom: 40px;
+            }
+
+            .footer-bar {
+                position: fixed;
+                bottom: 0;
             }
         }
     </style>
 </head>
+
 <body>
-    <button class="close-btn" onclick="window.close()">✕</button>
-    <button class="print-btn" onclick="window.print()">
-        🖨️ Print
-    </button>
-
-    <div class="print-header">
-        <h1>Op. Dr. Feridun Elmas</h1>
-        <p><?= t('app_name', $lang) ?> - <?= t('patient_form', $lang) ?></p>
+    <!-- Watermark -->
+    <div class="watermark">
+        <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path
+                d="M100 20 C60 40, 40 80, 50 120 C55 140, 70 160, 100 180 C130 160, 145 140, 150 120 C160 80, 140 40, 100 20 Z"
+                fill="#3d9a9a" />
+            <path
+                d="M100 30 C80 50, 75 90, 85 120 C90 135, 95 150, 100 165 C105 150, 110 135, 115 120 C125 90, 120 50, 100 30 Z"
+                fill="#2d7a7a" />
+        </svg>
     </div>
 
-    <!-- Kişisel Bilgiler -->
-    <div class="form-title">📋 <?= t('personal_info', $lang) ?></div>
-    <div class="form-section">
-        <div class="form-row">
-            <div class="form-label"><?= t('first_name', $lang) ?>:</div>
-            <div class="form-value"><?= htmlspecialchars($patient['first_name']) ?></div>
-        </div>
-        <div class="form-row">
-            <div class="form-label"><?= t('last_name', $lang) ?>:</div>
-            <div class="form-value"><?= htmlspecialchars($patient['last_name']) ?></div>
-        </div>
-        <div class="form-row">
-            <div class="form-label"><?= t('phone', $lang) ?>:</div>
-            <div class="form-value"><?= htmlspecialchars($patient['phone']) ?></div>
-        </div>
-        <div class="form-row">
-            <div class="form-label"><?= t('email', $lang) ?>:</div>
-            <div class="form-value <?= empty($patient['email']) ? 'empty' : '' ?>"><?= htmlspecialchars($patient['email'] ?: $notSpecified) ?></div>
-        </div>
-        <div class="form-row">
-            <div class="form-label"><?= t('nationality', $lang) ?>:</div>
-            <div class="form-value"><?= htmlspecialchars($patient['nationality'] ?: $notSpecified) ?></div>
-        </div>
-        <div class="form-row">
-            <div class="form-label"><?= t('birth_date', $lang) ?>:</div>
-            <div class="form-value <?= empty($patient['birth_date']) ? 'empty' : '' ?>"><?= $patient['birth_date'] ? formatDate($patient['birth_date']) : $notSpecified ?></div>
-        </div>
-        <div class="form-row">
-            <div class="form-label"><?= t('gender', $lang) ?>:</div>
-            <div class="form-value"><?= getGenderTextByLang($patient['gender'], $lang) ?></div>
-        </div>
-        <div class="form-row">
-            <div class="form-label"><?= t('how_found', $lang) ?>:</div>
-            <div class="form-value"><?= getHowFoundTextByLang($patient['how_found'], $lang) ?></div>
-        </div>
-        <?php if ($patient['address']): ?>
-        <div class="form-row">
-            <div class="form-label"><?= t('address', $lang) ?>:</div>
-            <div class="form-value"><?= nl2br(htmlspecialchars($patient['address'])) ?></div>
-        </div>
-        <?php endif; ?>
+    <!-- No Print Buttons -->
+    <div class="no-print">
+        <button class="btn btn-close" onclick="window.close()">✕ Kapat</button>
+        <button class="btn btn-print" onclick="window.print()">🖨️ Yazdır</button>
     </div>
 
-    <!-- Sağlık Bilgileri -->
-    <div class="form-title">🏥 <?= t('health_info', $lang) ?></div>
-    <div class="form-section">
-        <?php if ($patient['chronic_diseases']): ?>
-        <div class="health-warning">
-            <div class="label">⚠️ <?= t('chronic_diseases', $lang) ?>:</div>
-            <div><?= nl2br(htmlspecialchars($patient['chronic_diseases'])) ?></div>
-        </div>
-        <?php endif; ?>
-
-        <div class="form-row">
-            <div class="form-label"><?= t('smoking', $lang) ?>:</div>
-            <div class="form-value"><?= getSmokingTextByLang($patient['smoking'], $lang) ?></div>
+    <div class="page-container">
+        <!-- Header with Logo -->
+        <div class="print-header">
+            <img src="../assets/logo.png" alt="Op. Dr. Feridun Elmas" class="logo-image">
+            <div class="form-subtitle">Muayene Öncesi Bilgi Formu</div>
         </div>
 
-        <?php if ($patient['medications']): ?>
-        <div class="form-row">
-            <div class="form-label"><?= t('medications', $lang) ?>:</div>
-            <div class="form-value"><?= nl2br(htmlspecialchars($patient['medications'])) ?></div>
-        </div>
-        <?php endif; ?>
-
-        <?php if ($patient['past_surgeries']): ?>
-        <div class="form-row">
-            <div class="form-label"><?= t('past_surgeries', $lang) ?>:</div>
-            <div class="form-value"><?= nl2br(htmlspecialchars($patient['past_surgeries'])) ?></div>
-        </div>
-        <?php endif; ?>
-
-        <?php if ($patient['additional_notes']): ?>
-        <div class="form-row">
-            <div class="form-label"><?= t('additional_notes', $lang) ?>:</div>
-            <div class="form-value"><?= nl2br(htmlspecialchars($patient['additional_notes'])) ?></div>
-        </div>
-        <?php endif; ?>
-    </div>
-
-    <!-- Onay ve İmza -->
-    <div class="signature-section">
-        <div class="form-title">✍️ <?= $patientLang === 'tr' ? 'Hasta Onayı' : ($patientLang === 'ar' ? 'موافقة المريض' : 'Patient Consent') ?></div>
-        <div class="consent-text">
-            <?= $consentText ?>
-        </div>
-
-        <div class="signature-box">
-            <div class="signature-area">
-                <div class="signature-line"><?= $signText['patient'] ?></div>
-                <div class="date-line"><?= $signText['date'] ?>: <?= date('d.m.Y') ?></div>
+        <!-- Content -->
+        <div class="content">
+            <!-- Kişisel Bilgiler -->
+            <div class="section-title">📋 Kişisel Bilgiler</div>
+            <div class="form-section">
+                <div class="form-grid">
+                    <div class="form-row">
+                        <div class="form-label">Adı:</div>
+                        <div class="form-value"><?= htmlspecialchars($patient['first_name']) ?></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-label">Soyadı:</div>
+                        <div class="form-value"><?= htmlspecialchars($patient['last_name']) ?></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-label">Telefon:</div>
+                        <div class="form-value"><?= htmlspecialchars($patient['phone']) ?></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-label">E-posta:</div>
+                        <div class="form-value <?= empty($patient['email']) ? 'empty' : '' ?>">
+                            <?= htmlspecialchars($patient['email'] ?: $notSpecified) ?>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-label">Uyruk:</div>
+                        <div class="form-value"><?= htmlspecialchars($patient['nationality'] ?: $notSpecified) ?></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-label">Doğum Tarihi:</div>
+                        <div class="form-value <?= empty($patient['birth_date']) ? 'empty' : '' ?>">
+                            <?= $patient['birth_date'] ? formatDate($patient['birth_date']) : $notSpecified ?>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-label">Cinsiyet:</div>
+                        <div class="form-value"><?= getGenderTextPrint($patient['gender']) ?></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-label">Bizi Nasıl Buldunuz:</div>
+                        <div class="form-value"><?= getHowFoundTextPrint($patient['how_found']) ?></div>
+                    </div>
+                    <?php if ($patient['address']): ?>
+                        <div class="form-row full-width">
+                            <div class="form-label">Adres:</div>
+                            <div class="form-value"><?= nl2br(htmlspecialchars($patient['address'])) ?></div>
+                        </div>
+                    <?php endif; ?>
+                </div>
             </div>
-            <div class="signature-area">
-                <div class="signature-line"><?= $signText['clinic'] ?></div>
-                <div class="date-line"><?= $signText['date'] ?>: <?= date('d.m.Y') ?></div>
+
+            <!-- Sağlık Bilgileri -->
+            <div class="section-title">🏥 Sağlık Bilgileri</div>
+            <div class="form-section">
+                <?php if ($patient['chronic_diseases']): ?>
+                    <div class="health-warning">
+                        <div class="label">⚠️ Kronik Hastalıklar:</div>
+                        <div class="value"><?= nl2br(htmlspecialchars($patient['chronic_diseases'])) ?></div>
+                    </div>
+                <?php endif; ?>
+
+                <div class="form-grid">
+                    <div class="form-row">
+                        <div class="form-label">Sigara Kullanımı:</div>
+                        <div class="form-value">
+                            <?= getSmokingTextPrint($patient['smoking']) ?>
+                            <?php if ($patient['smoking'] === 'yes' && !empty($patient['smoking_quantity'])): ?>
+                                (Günde <?= htmlspecialchars($patient['smoking_quantity']) ?> adet)
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+
+                <?php if (!empty($patient['allergic_reactions'])): ?>
+                    <div class="health-warning">
+                        <div class="label">⚠️ Alerjik Reaksiyonlar:</div>
+                        <div class="value"><?= nl2br(htmlspecialchars($patient['allergic_reactions'])) ?></div>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($patient['medications']): ?>
+                    <div class="form-grid">
+                        <div class="form-row full-width">
+                            <div class="form-label">Kullandığı İlaçlar:</div>
+                            <div class="form-value"><?= nl2br(htmlspecialchars($patient['medications'])) ?></div>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($patient['past_surgeries']): ?>
+                    <div class="form-grid">
+                        <div class="form-row full-width">
+                            <div class="form-label">Geçirdiği Ameliyatlar:</div>
+                            <div class="form-value"><?= nl2br(htmlspecialchars($patient['past_surgeries'])) ?></div>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($patient['additional_notes']): ?>
+                    <div class="form-grid">
+                        <div class="form-row full-width">
+                            <div class="form-label">Ek Notlar:</div>
+                            <div class="form-value"><?= nl2br(htmlspecialchars($patient['additional_notes'])) ?></div>
+                        </div>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <!-- Onay ve İmza -->
+            <div class="signature-section">
+                <div class="section-title">✍️ Hasta Onayı ve İmza</div>
+                <div class="consent-text">
+                    Yukarıda belirtilen bilgilerin doğru olduğunu, tedavi sürecim hakkında bilgilendirildiğimi ve
+                    kişisel verilerimin
+                    <strong>Op. Dr. Feridun Elmas Plastik ve Estetik Cerrahi Kliniği</strong> tarafından tedavi sürecim
+                    kapsamında
+                    işlenmesine onay verdiğimi beyan ederim.
+                </div>
+
+                <div class="signature-box">
+                    <div class="signature-area">
+                        <div class="signature-line">Hasta Adı Soyadı ve İmzası</div>
+                        <div class="date-line">Tarih: <?= date('d.m.Y') ?></div>
+                    </div>
+                    <div class="signature-area">
+                        <div class="signature-line">Klinik Yetkilisi</div>
+                        <div class="date-line">Tarih: <?= date('d.m.Y') ?></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="footer-info">
+                Form Oluşturma: <?= formatDateTime($patient['created_at']) ?> | Kayıt No: #<?= $patient['id'] ?>
             </div>
         </div>
     </div>
 
-    <div style="margin-top: 30px; text-align: center; font-size: 9pt; color: #999;">
-        <?= formatDateTime($patient['created_at']) ?> | #<?= $patient['id'] ?>
-    </div>
+    <!-- Footer Bar -->
+    <div class="footer-bar"></div>
 </body>
+
 </html>

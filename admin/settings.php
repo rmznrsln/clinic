@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     // Kullanıcı şifresini sıfırla (sadece admin)
     if ($_POST['action'] === 'reset_password' && $user['role'] === 'admin') {
-        $userId = (int)($_POST['user_id'] ?? 0);
+        $userId = (int) ($_POST['user_id'] ?? 0);
         $newPassword = $_POST['new_password'] ?? '';
 
         if ($userId <= 0 || empty($newPassword)) {
@@ -104,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     // Kullanıcı durumunu değiştir (sadece admin)
     if ($_POST['action'] === 'toggle_user' && $user['role'] === 'admin') {
-        $userId = (int)($_POST['user_id'] ?? 0);
+        $userId = (int) ($_POST['user_id'] ?? 0);
         if ($userId > 0 && $userId !== $user['id']) {
             $targetUser = $db->fetch("SELECT is_active FROM users WHERE id = ?", [$userId]);
             if ($targetUser) {
@@ -117,18 +117,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     // Kullanıcı sil (sadece admin)
     if ($_POST['action'] === 'delete_user' && $user['role'] === 'admin') {
-        $userId = (int)($_POST['user_id'] ?? 0);
+        $userId = (int) ($_POST['user_id'] ?? 0);
         if ($userId > 0 && $userId !== $user['id']) {
             $db->query("DELETE FROM users WHERE id = ?", [$userId]);
             $message = 'Kullanıcı silindi.';
         }
     }
-    
+
     // Tedavi türü ekle (sadece admin)
     if ($_POST['action'] === 'add_treatment_type' && $user['role'] === 'admin') {
         $treatmentName = sanitize($_POST['treatment_name'] ?? '');
-        $basePrice = (float)($_POST['base_price'] ?? 0);
-        
+        $basePrice = (float) ($_POST['base_price'] ?? 0);
+        $basePriceEur = (float) ($_POST['base_price_eur'] ?? 0);
+        $basePriceUsd = (float) ($_POST['base_price_usd'] ?? 0);
+
         if (empty($treatmentName)) {
             $message = 'Tedavi adı gereklidir.';
             $messageType = 'danger';
@@ -143,32 +145,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     'name_tr' => $treatmentName,
                     'name_en' => $treatmentName,
                     'base_price' => $basePrice,
+                    'base_price_eur' => $basePriceEur,
+                    'base_price_usd' => $basePriceUsd,
                     'is_active' => 1
                 ]);
                 $message = 'Tedavi türü başarıyla eklendi.';
             }
         }
     }
-    
+
     // Tedavi türü güncelle (sadece admin)
     if ($_POST['action'] === 'update_treatment_type' && $user['role'] === 'admin') {
-        $treatmentId = (int)($_POST['treatment_id'] ?? 0);
+        $treatmentId = (int) ($_POST['treatment_id'] ?? 0);
         $treatmentName = sanitize($_POST['treatment_name'] ?? '');
-        $basePrice = (float)($_POST['base_price'] ?? 0);
-        
+        $basePrice = (float) ($_POST['base_price'] ?? 0);
+        $basePriceEur = (float) ($_POST['base_price_eur'] ?? 0);
+        $basePriceUsd = (float) ($_POST['base_price_usd'] ?? 0);
+
         if ($treatmentId > 0 && !empty($treatmentName)) {
             $db->update('treatment_types', [
                 'name_tr' => $treatmentName,
                 'name_en' => $treatmentName,
-                'base_price' => $basePrice
+                'base_price' => $basePrice,
+                'base_price_eur' => $basePriceEur,
+                'base_price_usd' => $basePriceUsd
             ], 'id = ?', [$treatmentId]);
             $message = 'Tedavi türü güncellendi.';
         }
     }
-    
+
     // Tedavi türü aktif/pasif (sadece admin)
     if ($_POST['action'] === 'toggle_treatment_type' && $user['role'] === 'admin') {
-        $treatmentId = (int)($_POST['treatment_id'] ?? 0);
+        $treatmentId = (int) ($_POST['treatment_id'] ?? 0);
         if ($treatmentId > 0) {
             $treatment = $db->fetch("SELECT is_active FROM treatment_types WHERE id = ?", [$treatmentId]);
             if ($treatment) {
@@ -178,10 +186,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
     }
-    
+
     // Tedavi türü sil (sadece admin)
     if ($_POST['action'] === 'delete_treatment_type' && $user['role'] === 'admin') {
-        $treatmentId = (int)($_POST['treatment_id'] ?? 0);
+        $treatmentId = (int) ($_POST['treatment_id'] ?? 0);
         if ($treatmentId > 0) {
             // Önce bu tedavi türünü kullanan tedavi var mı kontrol et
             $treatmentType = $db->fetch("SELECT name_tr FROM treatment_types WHERE id = ?", [$treatmentId]);
@@ -197,6 +205,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
     }
+
+    // Hasta sorumlusu ekle (sadece admin)
+    if ($_POST['action'] === 'add_patient_responsible' && $user['role'] === 'admin') {
+        $responsibleName = sanitize($_POST['responsible_name'] ?? '');
+
+        if (empty($responsibleName)) {
+            $message = 'Sorumlu adı giriniz.';
+            $messageType = 'danger';
+        } else {
+            // Zaten ekli mi kontrol et
+            $existing = $db->fetch("SELECT id FROM patient_responsibles WHERE name = ?", [$responsibleName]);
+            if ($existing) {
+                $message = 'Bu isimde bir hasta sorumlusu zaten mevcut.';
+                $messageType = 'danger';
+            } else {
+                $db->insert('patient_responsibles', [
+                    'name' => $responsibleName,
+                    'is_active' => 1
+                ]);
+                $message = 'Hasta sorumlusu başarıyla eklendi.';
+            }
+        }
+    }
+
+    // Hasta sorumlusu aktif/pasif (sadece admin)
+    if ($_POST['action'] === 'toggle_patient_responsible' && $user['role'] === 'admin') {
+        $responsibleId = (int) ($_POST['responsible_id'] ?? 0);
+        if ($responsibleId > 0) {
+            $responsible = $db->fetch("SELECT is_active FROM patient_responsibles WHERE id = ?", [$responsibleId]);
+            if ($responsible) {
+                $newStatus = $responsible['is_active'] ? 0 : 1;
+                $db->update('patient_responsibles', ['is_active' => $newStatus], 'id = ?', [$responsibleId]);
+                $message = $newStatus ? 'Hasta sorumlusu aktifleştirildi.' : 'Hasta sorumlusu pasifleştirildi.';
+            }
+        }
+    }
+
+    // Hasta sorumlusu sil (sadece admin)
+    if ($_POST['action'] === 'delete_patient_responsible' && $user['role'] === 'admin') {
+        $responsibleId = (int) ($_POST['responsible_id'] ?? 0);
+        if ($responsibleId > 0) {
+            // Atanılmış hasta var mı kontrol et
+            $responsible = $db->fetch("SELECT name FROM patient_responsibles WHERE id = ?", [$responsibleId]);
+            if ($responsible) {
+                $assignedCount = $db->fetch("SELECT COUNT(*) as cnt FROM patients WHERE responsible_name = ?", [$responsible['name']]);
+                if ($assignedCount && $assignedCount['cnt'] > 0) {
+                    $message = 'Bu sorumlu ' . $assignedCount['cnt'] . ' hastaya atanmış. Silmek yerine pasifleştirin.';
+                    $messageType = 'warning';
+                } else {
+                    $db->query("DELETE FROM patient_responsibles WHERE id = ?", [$responsibleId]);
+                    $message = 'Hasta sorumlusu silindi.';
+                }
+            }
+        }
+    }
 }
 
 // Kullanıcı listesi (admin için)
@@ -207,9 +270,13 @@ if ($user['role'] === 'admin') {
 
 // Tedavi türlerini getir
 $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr");
+
+// Hasta sorumlularını getir
+$patientResponsibles = $db->fetchAll("SELECT * FROM patient_responsibles ORDER BY name");
 ?>
 <!DOCTYPE html>
 <html lang="tr">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -244,7 +311,7 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
         .sidebar-header {
             padding: 20px;
             text-align: center;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             margin-bottom: 20px;
         }
 
@@ -264,13 +331,13 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
             gap: 12px;
             margin-top: 12px;
             padding: 8px;
-            background: rgba(255,255,255,0.1);
+            background: rgba(255, 255, 255, 0.1);
             border-radius: 8px;
         }
 
         .currency-rates .rate {
             font-size: 12px;
-            color: rgba(255,255,255,0.9);
+            color: rgba(255, 255, 255, 0.9);
             display: flex;
             align-items: center;
             gap: 4px;
@@ -292,7 +359,7 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
             align-items: center;
             gap: 12px;
             padding: 14px 24px;
-            color: rgba(255,255,255,0.8);
+            color: rgba(255, 255, 255, 0.8);
             text-decoration: none;
             transition: all 0.3s ease;
             border-left: 3px solid transparent;
@@ -300,7 +367,7 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
 
         .sidebar-menu li a:hover,
         .sidebar-menu li a.active {
-            background: rgba(255,255,255,0.1);
+            background: rgba(255, 255, 255, 0.1);
             color: white;
             border-left-color: var(--secondary-color);
         }
@@ -321,7 +388,7 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
             border-radius: 16px;
             padding: 24px;
             margin-bottom: 24px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
         }
 
         .settings-card h4 {
@@ -388,24 +455,25 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
         }
     </style>
 </head>
+
 <body>
     <!-- Sidebar -->
     <aside class="sidebar">
         <div class="sidebar-header">
-            <i class="fas fa-clinic-medical fa-2x"></i>
-            <h2>Klinik Yönetim</h2>
-            <small>Dr. Feridun Elmas</small>
-            
+            <img src="../assets/logo-white.png" alt="Op. Dr. Feridun Elmas" style="max-width: 200px; height: auto; margin-bottom: 10px;">
+
             <?php $rates = getTCMBRates(); ?>
             <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
-            <div class="currency-rates">
-                <?php if ($rates['USD'] > 0): ?>
-                <span class="rate"><i class="fas fa-dollar-sign"></i> <?= number_format($rates['USD'], 2, ',', '.') ?></span>
-                <?php endif; ?>
-                <?php if ($rates['EUR'] > 0): ?>
-                <span class="rate"><i class="fas fa-euro-sign"></i> <?= number_format($rates['EUR'], 2, ',', '.') ?></span>
-                <?php endif; ?>
-            </div>
+                <div class="currency-rates">
+                    <?php if ($rates['USD'] > 0): ?>
+                        <span class="rate"><i class="fas fa-dollar-sign"></i>
+                            <?= number_format($rates['USD'], 2, ',', '.') ?></span>
+                    <?php endif; ?>
+                    <?php if ($rates['EUR'] > 0): ?>
+                        <span class="rate"><i class="fas fa-euro-sign"></i>
+                            <?= number_format($rates['EUR'], 2, ',', '.') ?></span>
+                    <?php endif; ?>
+                </div>
             <?php endif; ?>
         </div>
 
@@ -423,12 +491,12 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
                 </a>
             </li>
             <?php if ($user['role'] === 'doctor'): ?>
-            <li>
-                <a href="balance.php">
-                    <i class="fas fa-balance-scale"></i>
-                    <span>Bilanço</span>
-                </a>
-            </li>
+                <li>
+                    <a href="balance.php">
+                        <i class="fas fa-balance-scale"></i>
+                        <span>Bilanço</span>
+                    </a>
+                </li>
             <?php endif; ?>
             <li>
                 <a href="reports.php">
@@ -437,12 +505,12 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
                 </a>
             </li>
             <?php if ($user['role'] === 'admin'): ?>
-            <li>
-                <a href="users.php">
-                    <i class="fas fa-user-cog"></i>
-                    <span>Kullanıcılar</span>
-                </a>
-            </li>
+                <li>
+                    <a href="users.php">
+                        <i class="fas fa-user-cog"></i>
+                        <span>Kullanıcılar</span>
+                    </a>
+                </li>
             <?php endif; ?>
             <li>
                 <a href="settings.php" class="active">
@@ -466,10 +534,10 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
         </div>
 
         <?php if ($message): ?>
-        <div class="alert alert-<?= $messageType ?> alert-dismissible fade show">
-            <?= $message ?>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+            <div class="alert alert-<?= $messageType ?> alert-dismissible fade show">
+                <?= $message ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
         <?php endif; ?>
 
         <div class="row">
@@ -480,12 +548,14 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
 
                     <div class="mb-3">
                         <label class="form-label">Ad Soyad</label>
-                        <input type="text" class="form-control" value="<?= htmlspecialchars($user['full_name']) ?>" disabled>
+                        <input type="text" class="form-control" value="<?= htmlspecialchars($user['full_name']) ?>"
+                            disabled>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label">Kullanıcı Adı</label>
-                        <input type="text" class="form-control" value="<?= htmlspecialchars($user['username']) ?>" disabled>
+                        <input type="text" class="form-control" value="<?= htmlspecialchars($user['username']) ?>"
+                            disabled>
                     </div>
 
                     <div class="mb-3">
@@ -525,132 +595,144 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
 
             <div class="col-lg-6">
                 <?php if ($user['role'] === 'admin'): ?>
-                <!-- Kullanıcı Yönetimi (Sadece Admin) -->
-                <div class="settings-card">
-                    <h4><i class="fas fa-users-cog"></i> Kullanıcı Yönetimi</h4>
+                    <!-- Kullanıcı Yönetimi (Sadece Admin) -->
+                    <div class="settings-card">
+                        <h4><i class="fas fa-users-cog"></i> Kullanıcı Yönetimi</h4>
 
-                    <!-- Yeni Kullanıcı Ekle -->
-                    <div class="mb-4 p-3 bg-light rounded">
-                        <h6 class="mb-3"><i class="fas fa-user-plus"></i> Yeni Kullanıcı Ekle</h6>
-                        <form method="POST">
-                            <input type="hidden" name="action" value="add_user">
-                            <div class="row g-2">
-                                <div class="col-md-6">
-                                    <input type="text" name="full_name" class="form-control form-control-sm" placeholder="Ad Soyad" required>
+                        <!-- Yeni Kullanıcı Ekle -->
+                        <div class="mb-4 p-3 bg-light rounded">
+                            <h6 class="mb-3"><i class="fas fa-user-plus"></i> Yeni Kullanıcı Ekle</h6>
+                            <form method="POST">
+                                <input type="hidden" name="action" value="add_user">
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <input type="text" name="full_name" class="form-control form-control-sm"
+                                            placeholder="Ad Soyad" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <input type="text" name="username" class="form-control form-control-sm"
+                                            placeholder="Kullanıcı Adı" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <input type="password" name="password" class="form-control form-control-sm"
+                                            placeholder="Şifre (min 6)" required minlength="6">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <select name="role" class="form-select form-select-sm">
+                                            <option value="nurse">Hemşire</option>
+                                            <option value="doctor">Doktor</option>
+                                            <option value="admin">Admin</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <button type="submit" class="btn btn-sm btn-success w-100">
+                                            <i class="fas fa-plus"></i> Kullanıcı Ekle
+                                        </button>
+                                    </div>
                                 </div>
-                                <div class="col-md-6">
-                                    <input type="text" name="username" class="form-control form-control-sm" placeholder="Kullanıcı Adı" required>
-                                </div>
-                                <div class="col-md-6">
-                                    <input type="password" name="password" class="form-control form-control-sm" placeholder="Şifre (min 6)" required minlength="6">
-                                </div>
-                                <div class="col-md-6">
-                                    <select name="role" class="form-select form-select-sm">
-                                        <option value="nurse">Hemşire</option>
-                                        <option value="doctor">Doktor</option>
-                                        <option value="admin">Admin</option>
-                                    </select>
-                                </div>
-                                <div class="col-12">
-                                    <button type="submit" class="btn btn-sm btn-success w-100">
-                                        <i class="fas fa-plus"></i> Kullanıcı Ekle
-                                    </button>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
+                            </form>
+                        </div>
 
-                    <!-- Kullanıcı Listesi -->
-                    <div class="table-responsive">
-                        <table class="table table-sm">
-                            <thead>
-                                <tr>
-                                    <th>Kullanıcı</th>
-                                    <th>Rol</th>
-                                    <th>Durum</th>
-                                    <th>İşlem</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($allUsers as $u): ?>
-                                <tr>
-                                    <td>
-                                        <strong><?= htmlspecialchars($u['full_name']) ?></strong>
-                                        <br><small class="text-muted"><?= htmlspecialchars($u['username']) ?></small>
-                                    </td>
-                                    <td>
-                                        <?php
-                                        $roleLabels = ['admin' => 'Admin', 'doctor' => 'Doktor', 'nurse' => 'Hemşire'];
-                                        $roleColors = ['admin' => 'danger', 'doctor' => 'primary', 'nurse' => 'info'];
-                                        ?>
-                                        <span class="badge bg-<?= $roleColors[$u['role']] ?? 'secondary' ?>">
-                                            <?= $roleLabels[$u['role']] ?? $u['role'] ?>
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <?php if ($u['is_active']): ?>
-                                        <span class="badge bg-success">Aktif</span>
-                                        <?php else: ?>
-                                        <span class="badge bg-secondary">Pasif</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <?php if ($u['id'] !== $user['id']): ?>
-                                        <div class="btn-group btn-group-sm">
-                                            <!-- Şifre Sıfırla -->
-                                            <button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#resetModal<?= $u['id'] ?>" title="Şifre Sıfırla">
-                                                <i class="fas fa-key"></i>
-                                            </button>
-                                            <!-- Aktif/Pasif -->
-                                            <form method="POST" style="display:inline;">
-                                                <input type="hidden" name="action" value="toggle_user">
-                                                <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
-                                                <button type="submit" class="btn btn-outline-<?= $u['is_active'] ? 'secondary' : 'success' ?>" title="<?= $u['is_active'] ? 'Pasifleştir' : 'Aktifleştir' ?>">
-                                                    <i class="fas fa-<?= $u['is_active'] ? 'ban' : 'check' ?>"></i>
-                                                </button>
-                                            </form>
-                                            <!-- Sil -->
-                                            <form method="POST" style="display:inline;" onsubmit="return confirm('Bu kullanıcıyı silmek istediğinize emin misiniz?')">
-                                                <input type="hidden" name="action" value="delete_user">
-                                                <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
-                                                <button type="submit" class="btn btn-outline-danger" title="Sil">
-                                                    <i class="fas fa-trash"></i>
-                                                </button>
-                                            </form>
-                                        </div>
-
-                                        <!-- Şifre Sıfırlama Modal -->
-                                        <div class="modal fade" id="resetModal<?= $u['id'] ?>" tabindex="-1">
-                                            <div class="modal-dialog modal-sm">
-                                                <div class="modal-content">
-                                                    <form method="POST">
-                                                        <div class="modal-header">
-                                                            <h6 class="modal-title">Şifre Sıfırla</h6>
-                                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                                        </div>
-                                                        <div class="modal-body">
-                                                            <input type="hidden" name="action" value="reset_password">
+                        <!-- Kullanıcı Listesi -->
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Kullanıcı</th>
+                                        <th>Rol</th>
+                                        <th>Durum</th>
+                                        <th>İşlem</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($allUsers as $u): ?>
+                                        <tr>
+                                            <td>
+                                                <strong><?= htmlspecialchars($u['full_name']) ?></strong>
+                                                <br><small class="text-muted"><?= htmlspecialchars($u['username']) ?></small>
+                                            </td>
+                                            <td>
+                                                <?php
+                                                $roleLabels = ['admin' => 'Admin', 'doctor' => 'Doktor', 'nurse' => 'Hemşire'];
+                                                $roleColors = ['admin' => 'danger', 'doctor' => 'primary', 'nurse' => 'info'];
+                                                ?>
+                                                <span class="badge bg-<?= $roleColors[$u['role']] ?? 'secondary' ?>">
+                                                    <?= $roleLabels[$u['role']] ?? $u['role'] ?>
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <?php if ($u['is_active']): ?>
+                                                    <span class="badge bg-success">Aktif</span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-secondary">Pasif</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td>
+                                                <?php if ($u['id'] !== $user['id']): ?>
+                                                    <div class="btn-group btn-group-sm">
+                                                        <!-- Şifre Sıfırla -->
+                                                        <button type="button" class="btn btn-outline-warning" data-bs-toggle="modal"
+                                                            data-bs-target="#resetModal<?= $u['id'] ?>" title="Şifre Sıfırla">
+                                                            <i class="fas fa-key"></i>
+                                                        </button>
+                                                        <!-- Aktif/Pasif -->
+                                                        <form method="POST" style="display:inline;">
+                                                            <input type="hidden" name="action" value="toggle_user">
                                                             <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
-                                                            <p class="small text-muted"><?= htmlspecialchars($u['full_name']) ?></p>
-                                                            <input type="password" name="new_password" class="form-control" placeholder="Yeni Şifre" required minlength="6">
+                                                            <button type="submit"
+                                                                class="btn btn-outline-<?= $u['is_active'] ? 'secondary' : 'success' ?>"
+                                                                title="<?= $u['is_active'] ? 'Pasifleştir' : 'Aktifleştir' ?>">
+                                                                <i class="fas fa-<?= $u['is_active'] ? 'ban' : 'check' ?>"></i>
+                                                            </button>
+                                                        </form>
+                                                        <!-- Sil -->
+                                                        <form method="POST" style="display:inline;"
+                                                            onsubmit="return confirm('Bu kullanıcıyı silmek istediğinize emin misiniz?')">
+                                                            <input type="hidden" name="action" value="delete_user">
+                                                            <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
+                                                            <button type="submit" class="btn btn-outline-danger" title="Sil">
+                                                                <i class="fas fa-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    </div>
+
+                                                    <!-- Şifre Sıfırlama Modal -->
+                                                    <div class="modal fade" id="resetModal<?= $u['id'] ?>" tabindex="-1">
+                                                        <div class="modal-dialog modal-sm">
+                                                            <div class="modal-content">
+                                                                <form method="POST">
+                                                                    <div class="modal-header">
+                                                                        <h6 class="modal-title">Şifre Sıfırla</h6>
+                                                                        <button type="button" class="btn-close"
+                                                                            data-bs-dismiss="modal"></button>
+                                                                    </div>
+                                                                    <div class="modal-body">
+                                                                        <input type="hidden" name="action" value="reset_password">
+                                                                        <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
+                                                                        <p class="small text-muted">
+                                                                            <?= htmlspecialchars($u['full_name']) ?></p>
+                                                                        <input type="password" name="new_password"
+                                                                            class="form-control" placeholder="Yeni Şifre" required
+                                                                            minlength="6">
+                                                                    </div>
+                                                                    <div class="modal-footer">
+                                                                        <button type="submit"
+                                                                            class="btn btn-warning btn-sm">Sıfırla</button>
+                                                                    </div>
+                                                                </form>
+                                                            </div>
                                                         </div>
-                                                        <div class="modal-footer">
-                                                            <button type="submit" class="btn btn-warning btn-sm">Sıfırla</button>
-                                                        </div>
-                                                    </form>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <?php else: ?>
-                                        <span class="text-muted small">Siz</span>
-                                        <?php endif; ?>
-                                    </td>
-                                </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
+                                                    </div>
+                                                <?php else: ?>
+                                                    <span class="text-muted small">Siz</span>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                </div>
                 <?php endif; ?>
 
                 <!-- Tedavi Türleri -->
@@ -658,29 +740,45 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
                     <h4><i class="fas fa-procedures"></i> Tedavi Türleri</h4>
 
                     <?php if ($user['role'] === 'admin'): ?>
-                    <!-- Yeni Tedavi Türü Ekle -->
-                    <div class="mb-4 p-3 bg-light rounded">
-                        <h6 class="mb-3"><i class="fas fa-plus-circle"></i> Yeni Tedavi Türü Ekle</h6>
-                        <form method="POST">
-                            <input type="hidden" name="action" value="add_treatment_type">
-                            <div class="row g-2">
-                                <div class="col-md-6">
-                                    <input type="text" name="treatment_name" class="form-control form-control-sm" placeholder="Tedavi Adı" required>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" name="base_price" class="form-control" placeholder="Fiyat" step="0.01" min="0">
-                                        <span class="input-group-text">₺</span>
+                        <!-- Yeni Tedavi Türü Ekle -->
+                        <div class="mb-4 p-3 bg-light rounded">
+                            <h6 class="mb-3"><i class="fas fa-plus-circle"></i> Yeni Tedavi Türü Ekle</h6>
+                            <form method="POST">
+                                <input type="hidden" name="action" value="add_treatment_type">
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-md-3">
+                                        <input type="text" name="treatment_name" class="form-control form-control-sm"
+                                            placeholder="Tedavi Adı" required>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" name="base_price" class="form-control" placeholder="TL"
+                                                step="0.01" min="0">
+                                            <span class="input-group-text">₺</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" name="base_price_eur" class="form-control" placeholder="EUR"
+                                                step="0.01" min="0">
+                                            <span class="input-group-text">€</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" name="base_price_usd" class="form-control" placeholder="USD"
+                                                step="0.01" min="0">
+                                            <span class="input-group-text">$</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <button type="submit" class="btn btn-sm btn-success w-100">
+                                            <i class="fas fa-plus"></i> Ekle
+                                        </button>
                                     </div>
                                 </div>
-                                <div class="col-md-2">
-                                    <button type="submit" class="btn btn-sm btn-success w-100">
-                                        <i class="fas fa-plus"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
+                            </form>
+                        </div>
                     <?php endif; ?>
 
                     <div class="table-responsive">
@@ -688,91 +786,216 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
                             <thead>
                                 <tr>
                                     <th>Tedavi</th>
-                                    <th>Fiyat</th>
+                                    <th>Fiyat (₺)</th>
+                                    <th>Fiyat (€)</th>
+                                    <th>Fiyat ($)</th>
                                     <th>Durum</th>
                                     <?php if ($user['role'] === 'admin'): ?>
-                                    <th>İşlem</th>
+                                        <th>İşlem</th>
                                     <?php endif; ?>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($treatmentTypes as $type): ?>
-                                <tr>
-                                    <td><?= htmlspecialchars($type['name_tr']) ?></td>
-                                    <td><?= formatMoney($type['base_price']) ?></td>
-                                    <td>
-                                        <?php if ($type['is_active']): ?>
-                                        <span class="badge bg-success">Aktif</span>
-                                        <?php else: ?>
-                                        <span class="badge bg-secondary">Pasif</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <?php if ($user['role'] === 'admin'): ?>
-                                    <td>
-                                        <div class="btn-group btn-group-sm">
-                                            <!-- Düzenle -->
-                                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editTreatmentModal<?= $type['id'] ?>" title="Düzenle">
-                                                <i class="fas fa-edit"></i>
-                                            </button>
-                                            <!-- Aktif/Pasif -->
-                                            <form method="POST" style="display:inline;">
-                                                <input type="hidden" name="action" value="toggle_treatment_type">
-                                                <input type="hidden" name="treatment_id" value="<?= $type['id'] ?>">
-                                                <button type="submit" class="btn btn-outline-<?= $type['is_active'] ? 'secondary' : 'success' ?>" title="<?= $type['is_active'] ? 'Pasifleştir' : 'Aktifleştir' ?>">
-                                                    <i class="fas fa-<?= $type['is_active'] ? 'ban' : 'check' ?>"></i>
-                                                </button>
-                                            </form>
-                                            <!-- Sil -->
-                                            <form method="POST" style="display:inline;" onsubmit="return confirm('Bu tedavi türünü silmek istediğinize emin misiniz?')">
-                                                <input type="hidden" name="action" value="delete_treatment_type">
-                                                <input type="hidden" name="treatment_id" value="<?= $type['id'] ?>">
-                                                <button type="submit" class="btn btn-outline-danger" title="Sil">
-                                                    <i class="fas fa-trash"></i>
-                                                </button>
-                                            </form>
-                                        </div>
-
-                                        <!-- Düzenleme Modal -->
-                                        <div class="modal fade" id="editTreatmentModal<?= $type['id'] ?>" tabindex="-1">
-                                            <div class="modal-dialog modal-sm">
-                                                <div class="modal-content">
-                                                    <form method="POST">
-                                                        <div class="modal-header">
-                                                            <h6 class="modal-title">Tedavi Türü Düzenle</h6>
-                                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                                        </div>
-                                                        <div class="modal-body">
-                                                            <input type="hidden" name="action" value="update_treatment_type">
-                                                            <input type="hidden" name="treatment_id" value="<?= $type['id'] ?>">
-                                                            <div class="mb-3">
-                                                                <label class="form-label">Tedavi Adı</label>
-                                                                <input type="text" name="treatment_name" class="form-control" value="<?= htmlspecialchars($type['name_tr']) ?>" required>
-                                                            </div>
-                                                            <div class="mb-3">
-                                                                <label class="form-label">Baz Fiyat (₺)</label>
-                                                                <input type="number" name="base_price" class="form-control" value="<?= $type['base_price'] ?>" step="0.01" min="0">
-                                                            </div>
-                                                        </div>
-                                                        <div class="modal-footer">
-                                                            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">İptal</button>
-                                                            <button type="submit" class="btn btn-sm btn-primary">Kaydet</button>
-                                                        </div>
+                                    <tr>
+                                        <td><?= htmlspecialchars($type['name_tr']) ?></td>
+                                        <td><?= number_format($type['base_price'], 2, ',', '.') ?> ₺</td>
+                                        <td><?= number_format($type['base_price_eur'] ?? 0, 2, ',', '.') ?> €</td>
+                                        <td><?= number_format($type['base_price_usd'] ?? 0, 2, ',', '.') ?> $</td>
+                                        <td>
+                                            <?php if ($type['is_active']): ?>
+                                                <span class="badge bg-success">Aktif</span>
+                                            <?php else: ?>
+                                                <span class="badge bg-secondary">Pasif</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <?php if ($user['role'] === 'admin'): ?>
+                                            <td>
+                                                <div class="btn-group btn-group-sm">
+                                                    <!-- Düzenle -->
+                                                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal"
+                                                        data-bs-target="#editTreatmentModal<?= $type['id'] ?>" title="Düzenle">
+                                                        <i class="fas fa-edit"></i>
+                                                    </button>
+                                                    <!-- Aktif/Pasif -->
+                                                    <form method="POST" style="display:inline;">
+                                                        <input type="hidden" name="action" value="toggle_treatment_type">
+                                                        <input type="hidden" name="treatment_id" value="<?= $type['id'] ?>">
+                                                        <button type="submit"
+                                                            class="btn btn-outline-<?= $type['is_active'] ? 'secondary' : 'success' ?>"
+                                                            title="<?= $type['is_active'] ? 'Pasifleştir' : 'Aktifleştir' ?>">
+                                                            <i class="fas fa-<?= $type['is_active'] ? 'ban' : 'check' ?>"></i>
+                                                        </button>
+                                                    </form>
+                                                    <!-- Sil -->
+                                                    <form method="POST" style="display:inline;"
+                                                        onsubmit="return confirm('Bu tedavi türünü silmek istediğinize emin misiniz?')">
+                                                        <input type="hidden" name="action" value="delete_treatment_type">
+                                                        <input type="hidden" name="treatment_id" value="<?= $type['id'] ?>">
+                                                        <button type="submit" class="btn btn-outline-danger" title="Sil">
+                                                            <i class="fas fa-trash"></i>
+                                                        </button>
                                                     </form>
                                                 </div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <?php endif; ?>
-                                </tr>
+
+                                                <!-- Düzenleme Modal -->
+                                                <div class="modal fade" id="editTreatmentModal<?= $type['id'] ?>" tabindex="-1">
+                                                    <div class="modal-dialog">
+                                                        <div class="modal-content">
+                                                            <form method="POST">
+                                                                <div class="modal-header">
+                                                                    <h6 class="modal-title">Tedavi Türü Düzenle</h6>
+                                                                    <button type="button" class="btn-close"
+                                                                        data-bs-dismiss="modal"></button>
+                                                                </div>
+                                                                <div class="modal-body">
+                                                                    <input type="hidden" name="action"
+                                                                        value="update_treatment_type">
+                                                                    <input type="hidden" name="treatment_id"
+                                                                        value="<?= $type['id'] ?>">
+                                                                    <div class="mb-3">
+                                                                        <label class="form-label">Tedavi Adı</label>
+                                                                        <input type="text" name="treatment_name"
+                                                                            class="form-control"
+                                                                            value="<?= htmlspecialchars($type['name_tr']) ?>"
+                                                                            required>
+                                                                    </div>
+                                                                    <div class="row">
+                                                                        <div class="col-md-4 mb-3">
+                                                                            <label class="form-label">Fiyat (₺)</label>
+                                                                            <div class="input-group">
+                                                                                <input type="number" name="base_price"
+                                                                                    class="form-control"
+                                                                                    value="<?= $type['base_price'] ?>" step="0.01"
+                                                                                    min="0">
+                                                                                <span class="input-group-text">₺</span>
+                                                                            </div>
+                                                                        </div>
+                                                                        <div class="col-md-4 mb-3">
+                                                                            <label class="form-label">Fiyat (€)</label>
+                                                                            <div class="input-group">
+                                                                                <input type="number" name="base_price_eur"
+                                                                                    class="form-control"
+                                                                                    value="<?= $type['base_price_eur'] ?? 0 ?>" step="0.01"
+                                                                                    min="0">
+                                                                                <span class="input-group-text">€</span>
+                                                                            </div>
+                                                                        </div>
+                                                                        <div class="col-md-4 mb-3">
+                                                                            <label class="form-label">Fiyat ($)</label>
+                                                                            <div class="input-group">
+                                                                                <input type="number" name="base_price_usd"
+                                                                                    class="form-control"
+                                                                                    value="<?= $type['base_price_usd'] ?? 0 ?>" step="0.01"
+                                                                                    min="0">
+                                                                                <span class="input-group-text">$</span>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <div class="modal-footer">
+                                                                    <button type="button" class="btn btn-sm btn-secondary"
+                                                                        data-bs-dismiss="modal">İptal</button>
+                                                                    <button type="submit"
+                                                                        class="btn btn-sm btn-primary">Kaydet</button>
+                                                                </div>
+                                                            </form>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        <?php endif; ?>
+                                    </tr>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
                     </div>
-                    
+
                     <?php if (empty($treatmentTypes)): ?>
-                    <p class="text-muted text-center">Henüz tedavi türü eklenmemiş.</p>
+                        <p class="text-muted text-center">Henüz tedavi türü eklenmemiş.</p>
                     <?php endif; ?>
                 </div>
+
+                <?php if ($user['role'] === 'admin'): ?>
+                    <!-- Hasta Sorumlusu Yönetimi -->
+                    <div class="settings-card">
+                        <h4><i class="fas fa-user-tie"></i> Hasta Sorumlusu Yönetimi</h4>
+
+                        <!-- Yeni Hasta Sorumlusu Ekle -->
+                        <div class="mb-4 p-3 bg-light rounded">
+                            <h6 class="mb-3"><i class="fas fa-plus-circle"></i> Yeni Hasta Sorumlusu Ekle</h6>
+                            <form method="POST">
+                                <input type="hidden" name="action" value="add_patient_responsible">
+                                <div class="row g-2">
+                                    <div class="col-md-8">
+                                        <input type="text" name="responsible_name" class="form-control form-control-sm"
+                                            placeholder="Sorumlu adı girin..." required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <button type="submit" class="btn btn-sm btn-success w-100">
+                                            <i class="fas fa-plus"></i> Ekle
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Sorumlu Adı</th>
+                                        <th>Durum</th>
+                                        <th>İşlem</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($patientResponsibles as $pr): ?>
+                                        <tr>
+                                            <td>
+                                                <strong><?= htmlspecialchars($pr['name']) ?></strong>
+                                            </td>
+                                            <td>
+                                                <?php if ($pr['is_active']): ?>
+                                                    <span class="badge bg-success">Aktif</span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-secondary">Pasif</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td>
+                                                <div class="btn-group btn-group-sm">
+                                                    <!-- Aktif/Pasif -->
+                                                    <form method="POST" style="display:inline;">
+                                                        <input type="hidden" name="action" value="toggle_patient_responsible">
+                                                        <input type="hidden" name="responsible_id" value="<?= $pr['id'] ?>">
+                                                        <button type="submit"
+                                                            class="btn btn-outline-<?= $pr['is_active'] ? 'secondary' : 'success' ?>"
+                                                            title="<?= $pr['is_active'] ? 'Pasifleştir' : 'Aktifleştir' ?>">
+                                                            <i class="fas fa-<?= $pr['is_active'] ? 'ban' : 'check' ?>"></i>
+                                                        </button>
+                                                    </form>
+                                                    <!-- Sil -->
+                                                    <form method="POST" style="display:inline;"
+                                                        onsubmit="return confirm('Bu hasta sorumlusunu silmek istediğinize emin misiniz?')">
+                                                        <input type="hidden" name="action" value="delete_patient_responsible">
+                                                        <input type="hidden" name="responsible_id" value="<?= $pr['id'] ?>">
+                                                        <button type="submit" class="btn btn-outline-danger" title="Sil">
+                                                            <i class="fas fa-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <?php if (empty($patientResponsibles)): ?>
+                            <p class="text-muted text-center">Henüz hasta sorumlusu eklenmemiş.</p>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
 
                 <!-- Sistem Bilgileri -->
                 <div class="settings-card">
@@ -795,4 +1018,5 @@ $treatmentTypes = $db->fetchAll("SELECT * FROM treatment_types ORDER BY name_tr"
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 </body>
+
 </html>

@@ -316,10 +316,8 @@ $patients = $db->fetchAll(
     <!-- Sidebar -->
     <aside class="sidebar">
         <div class="sidebar-header">
-            <i class="fas fa-clinic-medical fa-2x"></i>
-            <h2>Klinik Yönetim</h2>
-            <small>Dr. Feridun Elmas</small>
-            
+            <img src="../assets/logo-white.png" alt="Op. Dr. Feridun Elmas" style="max-width: 200px; height: auto; margin-bottom: 10px;">
+
             <?php $rates = getTCMBRates(); ?>
             <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
             <div class="currency-rates">
