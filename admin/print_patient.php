@@ -128,22 +128,8 @@ $notSpecified = 'Belirtilmemiş';
             padding: 30px 50px 80px 50px;
         }
 
-        /* Watermark */
         .watermark {
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 400px;
-            height: 400px;
-            opacity: 0.06;
-            pointer-events: none;
-            z-index: 0;
-        }
-
-        .watermark svg {
-            width: 100%;
-            height: 100%;
+            display: none;
         }
 
         /* Header - Logo */
@@ -229,16 +215,14 @@ $notSpecified = 'Belirtilmemiş';
         }
 
         .health-warning {
-            background: #fff8e6;
-            border-left: 3px solid #f0ad4e;
-            padding: 10px 12px;
-            margin: 10px 0;
-            border-radius: 0 4px 4px 0;
+            padding: 6px 0;
+            margin: 4px 0;
+            border-bottom: 1px dotted #ddd;
         }
 
         .health-warning .label {
             font-weight: 600;
-            color: #8a6d3b;
+            color: var(--dark-teal);
             margin-bottom: 4px;
             font-size: 10pt;
         }
@@ -365,22 +349,10 @@ $notSpecified = 'Belirtilmemiş';
 </head>
 
 <body>
-    <!-- Watermark -->
-    <div class="watermark">
-        <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path
-                d="M100 20 C60 40, 40 80, 50 120 C55 140, 70 160, 100 180 C130 160, 145 140, 150 120 C160 80, 140 40, 100 20 Z"
-                fill="#3d9a9a" />
-            <path
-                d="M100 30 C80 50, 75 90, 85 120 C90 135, 95 150, 100 165 C105 150, 110 135, 115 120 C125 90, 120 50, 100 30 Z"
-                fill="#2d7a7a" />
-        </svg>
-    </div>
-
     <!-- No Print Buttons -->
     <div class="no-print">
-        <button class="btn btn-close" onclick="window.close()">✕ Kapat</button>
-        <button class="btn btn-print" onclick="window.print()">🖨️ Yazdır</button>
+        <button class="btn btn-close" onclick="window.close()">Kapat</button>
+        <button class="btn btn-print" onclick="window.print()">Yazdır</button>
     </div>
 
     <div class="page-container">
@@ -393,7 +365,7 @@ $notSpecified = 'Belirtilmemiş';
         <!-- Content -->
         <div class="content">
             <!-- Kişisel Bilgiler -->
-            <div class="section-title">📋 Kişisel Bilgiler</div>
+            <div class="section-title">Kişisel Bilgiler</div>
             <div class="form-section">
                 <div class="form-grid">
                     <div class="form-row">
@@ -442,11 +414,11 @@ $notSpecified = 'Belirtilmemiş';
             </div>
 
             <!-- Sağlık Bilgileri -->
-            <div class="section-title">🏥 Sağlık Bilgileri</div>
+            <div class="section-title">Sağlık Bilgileri</div>
             <div class="form-section">
                 <?php if ($patient['chronic_diseases']): ?>
                     <div class="health-warning">
-                        <div class="label">⚠️ Kronik Hastalıklar:</div>
+                        <div class="label">Kronik Hastalıklar:</div>
                         <div class="value"><?= nl2br(htmlspecialchars($patient['chronic_diseases'])) ?></div>
                     </div>
                 <?php endif; ?>
@@ -465,7 +437,7 @@ $notSpecified = 'Belirtilmemiş';
 
                 <?php if (!empty($patient['allergic_reactions'])): ?>
                     <div class="health-warning">
-                        <div class="label">⚠️ Alerjik Reaksiyonlar:</div>
+                        <div class="label">Alerjik Reaksiyonlar:</div>
                         <div class="value"><?= nl2br(htmlspecialchars($patient['allergic_reactions'])) ?></div>
                     </div>
                 <?php endif; ?>
@@ -500,7 +472,7 @@ $notSpecified = 'Belirtilmemiş';
 
             <!-- Onay ve İmza -->
             <div class="signature-section">
-                <div class="section-title">✍️ Hasta Onayı ve İmza</div>
+                <div class="section-title">Hasta Onayı ve İmza</div>
                 <div class="consent-text">
                     Yukarıda belirtilen bilgilerin doğru olduğunu, tedavi sürecim hakkında bilgilendirildiğimi ve
                     kişisel verilerimin

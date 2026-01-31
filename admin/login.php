@@ -28,9 +28,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
 
             if ($user && password_verify($password, $user['password'])) {
-                $_SESSION['user_id'] = $user['id'];
-                $_SESSION['user'] = $user;
-                redirect('index.php');
+                // Kullanıcı adı ve şifre doğru - şimdi cihaz kontrolü yap
+
+                // Cihaz yetkili mi kontrol et (SADECE CİHAZ BAZLI)
+                if (isDeviceAuthorized($db)) {
+                    // Cihaz yetkili, normal giriş yap
+                    $_SESSION['user_id'] = $user['id'];
+                    $_SESSION['user'] = $user;
+                    redirect('index.php');
+                } else {
+                    // Cihaz yetkili değil - onay talebi oluştur
+                    $deviceRequest = requestDeviceAuthorization(null, $db);
+                    $currentFingerprint = getDeviceFingerprint();
+
+                    if ($deviceRequest['status'] === 'pending') {
+                        $error = '<strong>Kimlik doğrulandı</strong>, ancak bu cihaz henüz yetkilendirilmemiş.<br><br>' .
+                            '<i class="fas fa-info-circle"></i> Cihaz onay talebi oluşturuldu. ' .
+                            'Lütfen sistem yöneticinizle iletişime geçin.<br><br>' .
+                            '<div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-top: 10px; font-family: monospace; font-size: 11px; word-break: break-all;">' .
+                            '<strong><i class="fas fa-fingerprint"></i> Cihaz Kimliği:</strong><br>' .
+                            htmlspecialchars($currentFingerprint) .
+                            '</div>';
+                    } elseif ($deviceRequest['status'] === 'rejected') {
+                        $error = 'Bu cihazdan giriş reddedilmiştir. Lütfen yöneticinizle görüşün.';
+                    } else {
+                        // approved ama yine de geçemedi (nadir durum)
+                        $error = 'Bir hata oluştu. Lütfen tekrar deneyin.';
+                    }
+                }
             } else {
                 $error = 'Kullanıcı adı veya şifre hatalı.';
             }
@@ -42,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?>
 <!DOCTYPE html>
 <html lang="tr">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -158,6 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     </style>
 </head>
+
 <body>
     <div class="login-container">
         <div class="login-header">
@@ -167,9 +194,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <div class="login-body">
             <?php if ($error): ?>
-            <div class="alert alert-danger">
-                <i class="fas fa-exclamation-circle"></i> <?= $error ?>
-            </div>
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-circle"></i> <?php echo $error ?>
+                </div>
             <?php endif; ?>
 
             <form method="POST" action="">
@@ -177,7 +204,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label class="form-label">Kullanıcı Adı</label>
                     <div class="input-group">
                         <span class="input-group-text"><i class="fas fa-user"></i></span>
-                        <input type="text" name="username" class="form-control" placeholder="Kullanıcı adınızı girin" required autofocus>
+                        <input type="text" name="username" class="form-control" placeholder="Kullanıcı adınızı girin"
+                            required autofocus>
                     </div>
                 </div>
 
@@ -185,7 +213,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label class="form-label">Şifre</label>
                     <div class="input-group">
                         <span class="input-group-text"><i class="fas fa-lock"></i></span>
-                        <input type="password" name="password" class="form-control" placeholder="Şifrenizi girin" required>
+                        <input type="password" name="password" class="form-control" placeholder="Şifrenizi girin"
+                            required>
                     </div>
                 </div>
 
@@ -200,4 +229,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 </body>
+
 </html>

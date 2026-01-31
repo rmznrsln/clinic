@@ -1,11 +1,36 @@
 <?php
 /**
- * Hasta Bilgi Formu
- * Tablet için optimize edilmiş form sayfası
+ * Hasta Kayıt Formu
+ * Çok dilli hasta bilgi toplama
+ * SADECE YETKİLİ CİHAZLARDAN ERİŞİM
  */
 
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/config/database.php';
+
+// Cihaz kontrolü (kullanıcı girişi YOK, sadece cihaz kontrolü)
+$db = Database::getInstance();
+$fingerprint = getDeviceFingerprint();
+
+// Bu cihaz onaylı mı kontrol et
+$device = $db->fetch(
+    "SELECT * FROM authorized_devices 
+     WHERE device_fingerprint = ? AND status = 'approved'",
+    [$fingerprint]
+);
+
+if (!$device) {
+    // Yetkisiz cihaz - hasta.php'ye yönlendir (orada hata gösterilir)
+    redirect('hasta.php');
+}
+
+// Son kullanım zamanını güncelle
+$db->update(
+    'authorized_devices',
+    ['last_used_at' => date('Y-m-d H:i:s')],
+    'id = ?',
+    [$device['id']]
+);
 
 $lang = getLanguage();
 $translations = loadLanguage($lang);
@@ -36,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'chronic_diseases' => sanitize($_POST['chronic_diseases'] ?? ''),
                 'allergic_reactions' => sanitize($_POST['allergic_reactions'] ?? ''),
                 'smoking' => $_POST['smoking'] ?? 'no',
-                'smoking_quantity' => !empty($_POST['smoking_quantity']) ? (int)$_POST['smoking_quantity'] : null,
+                'smoking_quantity' => !empty($_POST['smoking_quantity']) ? (int) $_POST['smoking_quantity'] : null,
                 'medications' => sanitize($_POST['medications'] ?? ''),
                 'past_surgeries' => sanitize($_POST['past_surgeries'] ?? ''),
                 'how_found' => $_POST['how_found'] ?? 'other',

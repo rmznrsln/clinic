@@ -15,6 +15,12 @@ $user = getCurrentUser();
 // Rol bazlı filtre
 $patientFilter = getPatientFilterForUser($user);
 
+// Bekleyen cihaz sayısını al (admin için)
+$pendingDeviceCount = 0;
+if ($user['role'] === 'admin') {
+    $pendingDeviceCount = getPendingDeviceCount($db);
+}
+
 // İstatistikleri getir
 $stats = [
     'waiting' => $db->fetch("SELECT COUNT(*) as count FROM patients WHERE status = 'waiting' AND $patientFilter")['count'] ?? 0,
@@ -35,7 +41,7 @@ $patients = $db->fetchAll(
 
 // Durum güncelleme
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    $patientId = (int)($_POST['patient_id'] ?? 0);
+    $patientId = (int) ($_POST['patient_id'] ?? 0);
     $action = $_POST['action'];
 
     if ($patientId > 0) {
@@ -53,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 ?>
 <!DOCTYPE html>
 <html lang="tr">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -94,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         .sidebar-header {
             padding: 20px;
             text-align: center;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             margin-bottom: 20px;
         }
 
@@ -114,13 +121,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             gap: 12px;
             margin-top: 12px;
             padding: 8px;
-            background: rgba(255,255,255,0.1);
+            background: rgba(255, 255, 255, 0.1);
             border-radius: 8px;
         }
 
         .currency-rates .rate {
             font-size: 12px;
-            color: rgba(255,255,255,0.9);
+            color: rgba(255, 255, 255, 0.9);
             display: flex;
             align-items: center;
             gap: 4px;
@@ -142,7 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             align-items: center;
             gap: 12px;
             padding: 14px 24px;
-            color: rgba(255,255,255,0.8);
+            color: rgba(255, 255, 255, 0.8);
             text-decoration: none;
             transition: all 0.3s ease;
             border-left: 3px solid transparent;
@@ -150,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         .sidebar-menu li a:hover,
         .sidebar-menu li a.active {
-            background: rgba(255,255,255,0.1);
+            background: rgba(255, 255, 255, 0.1);
             color: white;
             border-left-color: var(--secondary-color);
         }
@@ -166,8 +173,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             left: 0;
             right: 0;
             padding: 20px;
-            border-top: 1px solid rgba(255,255,255,0.1);
-            background: rgba(0,0,0,0.1);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(0, 0, 0, 0.1);
         }
 
         .user-info .user-name {
@@ -214,7 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             background: white;
             border-radius: 16px;
             padding: 24px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
             display: flex;
             align-items: center;
             gap: 16px;
@@ -230,10 +237,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             font-size: 24px;
         }
 
-        .stat-icon.waiting { background: #fff3cd; color: #856404; }
-        .stat-icon.treatment { background: #cce5ff; color: #004085; }
-        .stat-icon.completed { background: #d4edda; color: #155724; }
-        .stat-icon.total { background: #e2e3e5; color: #383d41; }
+        .stat-icon.waiting {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .stat-icon.treatment {
+            background: #cce5ff;
+            color: #004085;
+        }
+
+        .stat-icon.completed {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .stat-icon.total {
+            background: #e2e3e5;
+            color: #383d41;
+        }
 
         .stat-info h3 {
             font-size: 28px;
@@ -257,7 +279,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             background: white;
             border-radius: 16px;
             padding: 20px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
             display: flex;
             align-items: center;
             gap: 20px;
@@ -268,7 +290,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         .patient-card:hover {
             transform: translateX(5px);
-            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
         }
 
         .patient-card.waiting {
@@ -407,39 +429,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             color: #999;
         }
 
-        /* Responsive */
-        @media (max-width: 992px) {
-            .sidebar {
-                width: 70px;
-            }
-
-            .sidebar-header h2,
-            .sidebar-header small,
-            .sidebar-menu li a span,
-            .user-info {
-                display: none;
-            }
-
-            .sidebar-menu li a {
-                justify-content: center;
-                padding: 16px;
-            }
-
-            .main-content {
-                margin-left: 70px;
-            }
-        }
-
-        @media (max-width: 768px) {
-            .patient-card {
-                flex-wrap: wrap;
-            }
-
-            .patient-actions {
-                width: 100%;
-                justify-content: flex-end;
-            }
-        }
+        /* Responsive styles handled by admin.css */
 
         /* Auto-refresh indicator */
         .refresh-indicator {
@@ -454,7 +444,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             display: flex;
             align-items: center;
             gap: 10px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
         }
 
         .refresh-indicator i {
@@ -462,27 +452,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         @keyframes spin {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
+            from {
+                transform: rotate(0deg);
+            }
+
+            to {
+                transform: rotate(360deg);
+            }
         }
     </style>
+    <link href="../assets/css/admin.css" rel="stylesheet">
 </head>
+
 <body>
     <!-- Sidebar -->
     <aside class="sidebar">
         <div class="sidebar-header">
-            <img src="../assets/logo-white.png" alt="Op. Dr. Feridun Elmas" style="max-width: 200px; height: auto; margin-bottom: 10px;">
+            <img src="../assets/logo-white.png" alt="Op. Dr. Feridun Elmas"
+                style="max-width: 200px; height: auto; margin-bottom: 10px;">
 
             <?php $rates = getTCMBRates(); ?>
             <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
-            <div class="currency-rates">
-                <?php if ($rates['USD'] > 0): ?>
-                <span class="rate"><i class="fas fa-dollar-sign"></i> <?= number_format($rates['USD'], 2, ',', '.') ?></span>
-                <?php endif; ?>
-                <?php if ($rates['EUR'] > 0): ?>
-                <span class="rate"><i class="fas fa-euro-sign"></i> <?= number_format($rates['EUR'], 2, ',', '.') ?></span>
-                <?php endif; ?>
-            </div>
+                <div class="currency-rates">
+                    <?php if ($rates['USD'] > 0): ?>
+                        <span class="rate"><i class="fas fa-dollar-sign"></i>
+                            <?= number_format($rates['USD'], 2, ',', '.') ?></span>
+                    <?php endif; ?>
+                    <?php if ($rates['EUR'] > 0): ?>
+                        <span class="rate"><i class="fas fa-euro-sign"></i>
+                            <?= number_format($rates['EUR'], 2, ',', '.') ?></span>
+                    <?php endif; ?>
+                </div>
             <?php endif; ?>
         </div>
 
@@ -500,36 +500,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 </a>
             </li>
             <?php if ($user['role'] === 'doctor'): ?>
-            <li>
-                <a href="balance.php">
-                    <i class="fas fa-balance-scale"></i>
-                    <span>Bilanço</span>
-                </a>
-            </li>
+                <li>
+                    <a href="balance.php">
+                        <i class="fas fa-balance-scale"></i>
+                        <span>Bilanço</span>
+                    </a>
+                </li>
             <?php endif; ?>
             <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
-            <li>
-                <a href="reports.php">
-                    <i class="fas fa-chart-bar"></i>
-                    <span>Raporlar</span>
-                </a>
-            </li>
+                <li>
+                    <a href="reports.php">
+                        <i class="fas fa-chart-bar"></i>
+                        <span>Raporlar</span>
+                    </a>
+                </li>
             <?php endif; ?>
             <?php if ($user['role'] === 'admin'): ?>
-            <li>
-                <a href="users.php">
-                    <i class="fas fa-user-cog"></i>
-                    <span>Kullanıcılar</span>
-                </a>
-            </li>
+                <li>
+                    <a href="users.php">
+                        <i class="fas fa-user-cog"></i>
+                        <span>Kullanıcılar</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="authorized_devices.php">
+                        <i class="fas fa-shield-alt"></i>
+                        <span>Yetkili Cihazlar</span>
+                        <?php if ($pendingDeviceCount > 0): ?>
+                            <span class="badge bg-warning"
+                                style="position:absolute;right:15px;"><?= $pendingDeviceCount ?></span>
+                        <?php endif; ?>
+                    </a>
+                </li>
             <?php endif; ?>
             <?php if ($user['role'] !== 'hasta_sorumlusu'): ?>
-            <li>
-                <a href="settings.php">
-                    <i class="fas fa-cog"></i>
-                    <span>Ayarlar</span>
-                </a>
-            </li>
+                <li>
+                    <a href="settings.php">
+                        <i class="fas fa-cog"></i>
+                        <span>Ayarlar</span>
+                    </a>
+                </li>
             <?php endif; ?>
             <li>
                 <a href="logout.php">
@@ -601,60 +611,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         </h2>
 
         <?php if (empty($patients)): ?>
-        <div class="empty-state">
-            <i class="fas fa-inbox"></i>
-            <h3>Bekleyen hasta yok</h3>
-            <p>Şu anda bekleyen veya tedavide hasta bulunmuyor.</p>
-        </div>
-        <?php else: ?>
-        <div class="patient-list">
-            <?php foreach ($patients as $patient): ?>
-            <div class="patient-card <?= $patient['status'] ?>" onclick="window.location='patient.php?id=<?= $patient['id'] ?>'">
-                <div class="patient-avatar">
-                    <?= strtoupper(substr($patient['first_name'], 0, 1) . substr($patient['last_name'], 0, 1)) ?>
-                </div>
-
-                <div class="patient-info">
-                    <h3 class="patient-name">
-                        <?= htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']) ?>
-                    </h3>
-                    <div class="patient-meta">
-                        <span><i class="fas fa-phone"></i> <?= htmlspecialchars($patient['phone']) ?></span>
-                        <span><i class="fas fa-globe"></i> <?= htmlspecialchars($patient['nationality'] ?: '-') ?></span>
-                        <span><i class="fas fa-clock"></i> <?= formatDateTime($patient['created_at']) ?></span>
-                    </div>
-                </div>
-
-                <span class="badge-status <?= $patient['status'] === 'waiting' ? 'badge-waiting' : 'badge-treatment' ?>">
-                    <?= $patient['status'] === 'waiting' ? 'Bekliyor' : 'Tedavide' ?>
-                </span>
-
-                <div class="patient-actions" onclick="event.stopPropagation();">
-                    <a href="patient.php?id=<?= $patient['id'] ?>" class="btn-action btn-view">
-                        <i class="fas fa-eye"></i> Görüntüle
-                    </a>
-                    <?php if ($patient['status'] === 'waiting'): ?>
-                    <form method="POST" style="display: inline;">
-                        <input type="hidden" name="patient_id" value="<?= $patient['id'] ?>">
-                        <input type="hidden" name="action" value="start_treatment">
-                        <button type="submit" class="btn-action btn-start">
-                            <i class="fas fa-play"></i> Başlat
-                        </button>
-                    </form>
-                    <?php endif; ?>
-                </div>
+            <div class="empty-state">
+                <i class="fas fa-inbox"></i>
+                <h3>Bekleyen hasta yok</h3>
+                <p>Şu anda bekleyen veya tedavide hasta bulunmuyor.</p>
             </div>
-            <?php endforeach; ?>
-        </div>
+        <?php else: ?>
+            <div class="patient-list">
+                <?php foreach ($patients as $patient): ?>
+                    <div class="patient-card <?= $patient['status'] ?>"
+                        onclick="window.location='patient.php?id=<?= $patient['id'] ?>'">
+                        <div class="patient-avatar">
+                            <?= strtoupper(substr($patient['first_name'], 0, 1) . substr($patient['last_name'], 0, 1)) ?>
+                        </div>
+
+                        <div class="patient-info">
+                            <h3 class="patient-name">
+                                <?= htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']) ?>
+                            </h3>
+                            <div class="patient-meta">
+                                <span><i class="fas fa-phone"></i> <?= htmlspecialchars($patient['phone']) ?></span>
+                                <span><i class="fas fa-globe"></i>
+                                    <?= htmlspecialchars($patient['nationality'] ?: '-') ?></span>
+                                <span><i class="fas fa-clock"></i> <?= formatDateTime($patient['created_at']) ?></span>
+                            </div>
+                        </div>
+
+                        <span
+                            class="badge-status <?= $patient['status'] === 'waiting' ? 'badge-waiting' : 'badge-treatment' ?>">
+                            <?= $patient['status'] === 'waiting' ? 'Bekliyor' : 'Tedavide' ?>
+                        </span>
+
+                        <div class="patient-actions" onclick="event.stopPropagation();">
+                            <a href="patient.php?id=<?= $patient['id'] ?>" class="btn-action btn-view">
+                                <i class="fas fa-eye"></i> Görüntüle
+                            </a>
+                            <?php if ($patient['status'] === 'waiting'): ?>
+                                <form method="POST" style="display: inline;">
+                                    <input type="hidden" name="patient_id" value="<?= $patient['id'] ?>">
+                                    <input type="hidden" name="action" value="start_treatment">
+                                    <button type="submit" class="btn-action btn-start">
+                                        <i class="fas fa-play"></i> Başlat
+                                    </button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
         <?php endif; ?>
     </main>
 
     <!-- Auto refresh -->
     <script>
         // Her 30 saniyede bir sayfayı yenile (yeni hastalar için)
-        setTimeout(function() {
+        setTimeout(function () {
             location.reload();
         }, 30000);
     </script>
 </body>
+
 </html>

@@ -408,22 +408,7 @@ $howFoundCounts = array_column($howFoundStats, 'count');
             background: #f8f9fa;
         }
 
-        /* Responsive */
-        @media (max-width: 992px) {
-            .sidebar {
-                width: 70px;
-            }
-
-            .sidebar-header h2,
-            .sidebar-menu li a span {
-                display: none;
-            }
-
-            .main-content {
-                margin-left: 70px;
-            }
-        }
-
+        /* Responsive styles handled by admin.css */
         @media (max-width: 768px) {
             .date-filter {
                 flex-wrap: wrap;
@@ -465,6 +450,7 @@ $howFoundCounts = array_column($howFoundStats, 'count');
             }
         }
     </style>
+    <link href="../assets/css/admin.css" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->

@@ -535,22 +535,7 @@ if (isset($_GET['responsible_updated'])) {
             margin-bottom: 20px;
         }
 
-        /* Responsive */
-        @media (max-width: 992px) {
-            .sidebar {
-                width: 70px;
-            }
-
-            .sidebar-header h2,
-            .sidebar-menu li a span {
-                display: none;
-            }
-
-            .main-content {
-                margin-left: 70px;
-            }
-        }
-
+        /* Responsive styles handled by admin.css */
         @media (max-width: 768px) {
             .page-header {
                 flex-direction: column;
@@ -587,13 +572,14 @@ if (isset($_GET['responsible_updated'])) {
             flex: 1;
         }
     </style>
+    <link href="../assets/css/admin.css" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
     <aside class="sidebar">
         <div class="sidebar-header">
             <img src="../assets/logo-white.png" alt="Op. Dr. Feridun Elmas" style="max-width: 200px; height: auto; margin-bottom: 10px;">
-            
+
             <?php $rates = getTCMBRates(); ?>
             <?php if ($rates['USD'] > 0 || $rates['EUR'] > 0): ?>
             <div class="currency-rates">

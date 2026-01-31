@@ -2,9 +2,127 @@
 /**
  * Dil Seçim Ekranı - Hasta Formu
  * Tablet için optimize edilmiş hasta karşılama ekranı
+ * SADECE YETKİLİ CİHAZLARDAN ERİŞİM
  */
 
 require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/config/database.php';
+
+// Cihaz kontrolü (kullanıcı girişi YOK, sadece cihaz kontrolü)
+$db = Database::getInstance();
+$fingerprint = getDeviceFingerprint();
+
+// Bu cihaz onaylı mı kontrol et
+$device = $db->fetch(
+    "SELECT * FROM authorized_devices 
+     WHERE device_fingerprint = ? AND status = 'approved'",
+    [$fingerprint]
+);
+
+if (!$device) {
+    // Yetkisiz cihaz - hata sayfası göster
+    ?>
+    <!DOCTYPE html>
+    <html lang="tr">
+
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Erişim Engellendi</title>
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+        <style>
+            body {
+                background: linear-gradient(135deg, #0e3055 0%, #1a4a7a 100%);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+            }
+
+            .error-card {
+                background: white;
+                border-radius: 24px;
+                padding: 50px;
+                max-width: 600px;
+                text-align: center;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            }
+
+            .error-icon {
+                font-size: 80px;
+                color: #dc3545;
+                margin-bottom: 30px;
+            }
+
+            h1 {
+                color: #0e3055;
+                margin-bottom: 20px;
+            }
+
+            p {
+                color: #666;
+                font-size: 16px;
+                line-height: 1.6;
+            }
+
+            .fingerprint-info {
+                background: #f8f9fa;
+                padding: 20px;
+                border-radius: 10px;
+                margin: 30px 0;
+                font-family: monospace;
+                font-size: 12px;
+                color: #666;
+                word-break: break-all;
+            }
+
+            .contact-info {
+                background: #fff3cd;
+                padding: 15px;
+                border-radius: 10px;
+                margin-top: 20px;
+            }
+        </style>
+    </head>
+
+    <body>
+        <div class="error-card">
+            <i class="fas fa-shield-alt error-icon"></i>
+            <h1>Erişim Engellendi</h1>
+            <p>Bu sayfa sadece yetkili tablet/bilgisayarlardan erişilebilir.</p>
+
+            <div class="fingerprint-info">
+                <strong>Cihaz Kimliği:</strong><br>
+                <?= htmlspecialchars($fingerprint) ?>
+            </div>
+
+            <div class="contact-info">
+                <i class="fas fa-info-circle"></i>
+                <strong>Sistem Yöneticinizle İletişime Geçin</strong><br>
+                Yukarıdaki cihaz kimliğini göndererek bu cihazın onaylanmasını talep edin.
+            </div>
+
+            <p style="margin-top: 30px; font-size: 14px; color: #999;">
+                Admin panelinden bu cihazı "Genel Cihazlar" olarak onaylayabilirsiniz.
+            </p>
+        </div>
+    </body>
+
+    </html>
+    <?php
+    exit;
+}
+
+// Cihaz yetkili, devam et
+// Son kullanım zamanını güncelle
+$db->update(
+    'authorized_devices',
+    ['last_used_at' => date('Y-m-d H:i:s')],
+    'id = ?',
+    [$device['id']]
+);
 
 // Dil seçildiyse form sayfasına yönlendir
 if (isset($_GET['lang'])) {
@@ -14,6 +132,7 @@ if (isset($_GET['lang'])) {
 ?>
 <!DOCTYPE html>
 <html lang="tr">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -167,6 +286,7 @@ if (isset($_GET['lang'])) {
                 opacity: 0;
                 transform: translateY(30px);
             }
+
             to {
                 opacity: 1;
                 transform: translateY(0);
@@ -181,15 +301,36 @@ if (isset($_GET['lang'])) {
             animation: fadeInUp 0.6s ease-out;
         }
 
-        .language-btn:nth-child(1) { animation-delay: 0.1s; }
-        .language-btn:nth-child(2) { animation-delay: 0.15s; }
-        .language-btn:nth-child(3) { animation-delay: 0.2s; }
-        .language-btn:nth-child(4) { animation-delay: 0.25s; }
-        .language-btn:nth-child(5) { animation-delay: 0.3s; }
-        .language-btn:nth-child(6) { animation-delay: 0.35s; }
-        .language-btn:nth-child(7) { animation-delay: 0.4s; }
+        .language-btn:nth-child(1) {
+            animation-delay: 0.1s;
+        }
+
+        .language-btn:nth-child(2) {
+            animation-delay: 0.15s;
+        }
+
+        .language-btn:nth-child(3) {
+            animation-delay: 0.2s;
+        }
+
+        .language-btn:nth-child(4) {
+            animation-delay: 0.25s;
+        }
+
+        .language-btn:nth-child(5) {
+            animation-delay: 0.3s;
+        }
+
+        .language-btn:nth-child(6) {
+            animation-delay: 0.35s;
+        }
+
+        .language-btn:nth-child(7) {
+            animation-delay: 0.4s;
+        }
     </style>
 </head>
+
 <body>
     <div class="welcome-container">
         <div class="logo-section">
@@ -264,4 +405,5 @@ if (isset($_GET['lang'])) {
         </p>
     </div>
 </body>
+
 </html>

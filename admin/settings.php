@@ -439,21 +439,9 @@ $patientResponsibles = $db->fetchAll("SELECT * FROM patient_responsibles ORDER B
             border-radius: 10px;
         }
 
-        @media (max-width: 992px) {
-            .sidebar {
-                width: 70px;
-            }
-
-            .sidebar-header h2,
-            .sidebar-menu li a span {
-                display: none;
-            }
-
-            .main-content {
-                margin-left: 70px;
-            }
-        }
+        /* Responsive styles handled by admin.css */
     </style>
+    <link href="../assets/css/admin.css" rel="stylesheet">
 </head>
 
 <body>

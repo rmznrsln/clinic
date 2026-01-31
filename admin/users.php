@@ -239,12 +239,9 @@ $users = $db->fetchAll("SELECT * FROM users ORDER BY role, full_name");
             box-shadow: 0 0 0 3px rgba(101, 189, 194, 0.2);
         }
 
-        @media (max-width: 992px) {
-            .sidebar { width: 70px; }
-            .sidebar-header h2, .sidebar-menu li a span { display: none; }
-            .main-content { margin-left: 70px; }
-        }
+        /* Responsive styles handled by admin.css */
     </style>
+    <link href="../assets/css/admin.css" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
